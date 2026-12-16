@@ -40,7 +40,7 @@ android {
     compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
-        applicationId = "io.github.gcbond.openhc"
+        applicationId = "io.github.gcbond.openhc.haoke"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         // 这个分支是上游 0.3.0 的全套协议/音频能力 + 安卓 4.1～7.x 车机适配（minSdk 16）。
@@ -101,8 +101,8 @@ android {
         //      现在会发 RememberedChannelStale 让调用方清号，免得下次回连又先在那个错号上白撞一次。
         //   4) 不分流的手机（鸿蒙 4.2 实测）把小艺的声音混在媒体那一路里，原来「语音助手在用就压低媒体」
         //      等于把小艺自己压到三成；现在只在助手的声音另有单独一路时才压低。
-        versionCode = 324
-        versionName = "0.3.8-android4"
+        versionCode = 330
+        versionName = "0.3.8-android4-haoke6-public"
         // 方法数超过 64K，安卓 4.x 要用 MultiDex 分包（5.0 起系统自带）。
         multiDexEnabled = true
     }

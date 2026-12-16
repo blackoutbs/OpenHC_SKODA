@@ -98,7 +98,13 @@ object RfcommListeners {
         var last: List<Attempt> = emptyList()
         var done = 0
         for (round in 1..rounds) {
-            val attempts = openers.map { (how, body) -> attempt(how, body) }
+            // 只登记一个 SDP 记录，避免同时打开多个同 UUID 的 socket 却只关闭第一个。
+            val attempts = mutableListOf<Attempt>()
+            for ((how, body) in openers) {
+                val result = attempt(how) { HaokeBluetooth.checked(body()) }
+                attempts.add(result)
+                if (result.socket != null) break
+            }
             done = round
             attempts.firstOrNull { it.socket != null }?.let { opened ->
                 return Attempt(opened.how, opened.socket, null, rounds = round)
@@ -212,9 +218,11 @@ object RfcommListeners {
      * 这里每种开法只试一次（不等重试），自检要快；真正连接时走 [openWithServiceRecord] 的 10 轮重试。
      */
     fun selfTest(context: android.content.Context): String {
-        val adapter = BluetoothStatus.adapter(context) ?: return "这台车机没有蓝牙适配器。"
+        val adapter = BluetoothStatus.adapter(context)
+            ?: return HaokeBluetooth.diagnose(true) ?: "这台车机没有蓝牙适配器。"
         val state = BluetoothStatus.state(adapter)
         if (state != BluetoothStatus.State.ON) {
+            HaokeBluetooth.diagnose(false)?.let { return it }
             return "车机蓝牙现在是关着的（${state.name}）。这台车机没有单独的蓝牙开关时，" +
                 "先在车机自带的「蓝牙音乐」里连一次手机，把蓝牙唤醒，再回来点一次「自检」。"
         }

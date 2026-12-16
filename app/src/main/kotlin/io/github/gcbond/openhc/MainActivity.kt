@@ -27,6 +27,7 @@ import io.github.gcbond.openhc.platform.media.CallVolumeGate
 import io.github.gcbond.openhc.platform.media.CallVolumeKeys
 import io.github.gcbond.openhc.platform.net.VpnConsent
 import io.github.gcbond.openhc.projection.ProjectionView
+import io.github.gcbond.openhc.platform.media.HaokePlayback
 import io.github.gcbond.openhc.settings.AppSettings
 import io.github.gcbond.openhc.settings.AudioPreferences
 import io.github.gcbond.openhc.settings.ClarityPreferences
@@ -360,9 +361,9 @@ class MainActivity : Activity() {
         val resets = if (projectionWireless) wireless.touchResets.value else controller.touchResets.value
 
         val view = projectionView ?: ProjectionView(this).also { projectionView = it }
-        if (view.parent != null) (view.parent as ViewGroup).removeView(view)
+        (view.parent as? ViewGroup)?.let { HaokePlayback.prepareFrame(it, view) }
         view.fullScreen = io.github.gcbond.openhc.connection.DisplayArea.activeFullScreen
-        view.immersive = true
+        view.immersive = io.github.gcbond.openhc.platform.bluetooth.HaokeBluetooth.useImmersive()
         view.setVideoSize(state.videoWidth, state.videoHeight)
         view.onInput = { input: HiSightInput ->
             if (projectionWireless) wireless.sendInput(input) else controller.sendInput(input)
@@ -374,8 +375,10 @@ class MainActivity : Activity() {
             view.resetTouches()
         }
 
-        val frame = FrameLayout(this).apply { setBackgroundColor(android.graphics.Color.BLACK) }
-        frame.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val frame = HaokePlayback.mount(
+            FrameLayout(this).apply { setBackgroundColor(android.graphics.Color.BLACK) }, view,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+        )
 
         val message = when {
             !state.firstFrame -> getString(R.string.projection_waiting_frame)
@@ -418,6 +421,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        HaokePlayback.resumed(this)
         // 手机点「车机」图标暂停投屏时要回车机桌面，只在界面在前台时处理（见 CarHome）。
         io.github.gcbond.openhc.connection.CarHome.attach(this)
         // 记下底部导航栏的实际高度（不管此刻显不显示），「全屏显示」关时按它让出画面、算声明尺寸。
@@ -436,6 +440,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        HaokePlayback.paused(this)
         io.github.gcbond.openhc.connection.CarHome.detach(this)
         super.onPause()
     }

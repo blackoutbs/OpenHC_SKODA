@@ -105,6 +105,7 @@ class RfcommServer(
         val opened = RfcommListeners.openWithServiceRecord(adapter, serviceName, uuid, cancelled = ::isListenerClosed)
         val listener = opened.socket
         if (listener == null) {
+            HaokeBluetooth.failure(opened.how)?.let { return failListen(it) }
             // 一种都不成：先给归因，再把车机蓝牙的现状和「按通道号开监听」的探针明细一起记进日志。
             // 光有「Error: -1」分不出是权限、多用户还是协议栈不支持。
             val probe = RfcommListeners.probeFixedChannels(adapter)
@@ -230,7 +231,7 @@ class RfcommServer(
 
         fun closeQuietly(closeable: Closeable) {
             try {
-                closeable.close()
+                HaokeBluetooth.releaseSocket(closeable)
             } catch (e: IOException) {
                 // 关闭时的错误没有意义。
             }

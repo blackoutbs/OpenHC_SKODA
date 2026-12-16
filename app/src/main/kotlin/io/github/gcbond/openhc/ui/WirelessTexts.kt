@@ -78,8 +78,8 @@ internal fun wirelessNoticeText(context: Context, notice: WirelessNotice): Strin
     WirelessNotice.IdentityMissing -> context.getString(R.string.notice_identity_missing)
     is WirelessNotice.IdentityInvalid -> context.getString(R.string.notice_identity_invalid, notice.reason)
     WirelessNotice.BluetoothAddressMissing -> context.getString(R.string.wireless_notice_bt_address)
-    WirelessNotice.BluetoothUnsupported -> context.getString(R.string.wireless_notice_bt_unsupported)
-    WirelessNotice.BluetoothOff -> context.getString(R.string.wireless_notice_bt_off)
+    WirelessNotice.BluetoothUnsupported -> HaokeHome.unavailable(context, R.string.wireless_notice_bt_unsupported)
+    WirelessNotice.BluetoothOff -> HaokeHome.unavailable(context, R.string.wireless_notice_bt_off)
     WirelessNotice.HotspotUnsupported -> context.getString(R.string.wireless_notice_hotspot_unsupported)
     WirelessNotice.WriteSettingsRequired -> context.getString(R.string.wireless_notice_write_settings)
     is WirelessNotice.PermissionsDenied -> when {
@@ -132,7 +132,7 @@ private fun wirelessEndText(context: Context, reason: WirelessEndReason, direct:
     is WirelessEndReason.Failed -> if (reason.step == SessionStep.BLUETOOTH && isListenFailure(reason.detail)) {
         // 开监听就被系统拒了（安卓 4.4 上只有一句 Error: -1），不是手机的问题。
         // 结论已经写进诊断日志，界面上只给一句明确的处置办法，不把技术细节糊在用户脸上。
-        context.getString(R.string.wireless_end_bluetooth_listen)
+        HaokeHome.listenError(context, R.string.wireless_end_bluetooth_listen)
     } else context.getString(
         when (reason.step) {
             SessionStep.BLUETOOTH -> R.string.wireless_end_step_bluetooth
@@ -178,7 +178,7 @@ internal fun wirelessAutoHoldText(context: Context, hold: AutoHold): String? = w
     AutoHold.HOTSPOT_UNSUPPORTED -> context.getString(R.string.wireless_auto_hold_hotspot_unsupported)
     AutoHold.IDENTITY_MISSING -> context.getString(R.string.wireless_auto_hold_identity)
     AutoHold.NO_PAIRED_PHONE -> context.getString(R.string.wireless_auto_hold_no_phone)
-    AutoHold.BLUETOOTH_OFF -> context.getString(R.string.wireless_auto_hold_bt_off)
+    AutoHold.BLUETOOTH_OFF -> HaokeHome.unavailable(context, R.string.wireless_auto_hold_bt_off)
     AutoHold.PERMISSIONS_MISSING -> context.getString(R.string.wireless_auto_hold_permissions)
     AutoHold.ADVERTISING_UNSUPPORTED -> context.getString(R.string.wireless_auto_hold_unsupported)
     AutoHold.BLUETOOTH_ADDRESS_MISSING -> context.getString(R.string.wireless_auto_hold_address)

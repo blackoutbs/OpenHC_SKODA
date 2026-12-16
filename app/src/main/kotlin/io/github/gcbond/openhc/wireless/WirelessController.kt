@@ -505,7 +505,8 @@ class WirelessController(
         }
         val adapter = BluetoothStatus.adapter(app)
             ?: return blocked(kind, WirelessNotice.BluetoothUnsupported, AutoHold.BLUETOOTH_OFF)
-        if (BluetoothStatus.state(adapter) != BluetoothStatus.State.ON) {
+        if (BluetoothStatus.state(adapter) != BluetoothStatus.State.ON &&
+            !io.github.gcbond.openhc.platform.bluetooth.HaokeBluetooth.permit(kind)) {
             return blocked(kind, WirelessNotice.BluetoothOff, AutoHold.BLUETOOTH_OFF)
         }
         val wifi = WifiStatus.read(app)
@@ -803,7 +804,9 @@ class WirelessController(
             AppLog.i(TAG, "已经有连接在进行或在等界面，不拨手机（$why）")
             return
         }
-        val hold = ReconnectPolicy.hold(reconnectConditions(forDial = true)).takeUnless { it == AutoHold.READY }
+        val hold = io.github.gcbond.openhc.ui.HaokeHome.dial(
+            ReconnectPolicy.hold(reconnectConditions(forDial = true)), why,
+        ).takeUnless { it == AutoHold.READY }
         if (hold != null) {
             AppLog.i(TAG, "不拨手机（$why）：$hold")
             setAutoHold(hold)

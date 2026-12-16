@@ -1,4 +1,18 @@
-# OpenHC
+# OpenHC 海科版 · AC822X
+
+[下载海科版 APK](https://github.com/blackoutbs/OpenHC_SKODA/releases/latest) · [反馈问题](https://github.com/blackoutbs/OpenHC_SKODA/issues)
+
+海科版针对 Android 4.2.2 的 AC822X 车机适配 USB 有线 HiCar，保留原厂蓝牙功能。针对已识别的海科固件，投屏会避开顶部状态栏，倒车时让出画面，从桌面或倒车影像返回时恢复视频。
+
+1. 停车后安装「OpenHC 海科版」。包名为 `io.github.gcbond.openhc.haoke`，可与原版共存。
+2. 公开版没有预设车机蓝牙地址。自动读取失败时，请在「设置 → 车机蓝牙地址」填写本机地址。「指定手机」里填写的是手机地址。
+3. 关闭手机 USB 调试，用支持数据传输的线连接车机，选择「USB 有线」，按提示授权。如果安装了多个版本，USB 授权时请选择海科版。
+
+原厂蓝牙已连接仅表示通话或媒体连接可用。i480e 模块上的 HiCar 无线控制和认证双通道尚未验证，建议使用 USB。海科专用功能会检查机型、系统版本和原厂服务接口文件，其他固件可能不启用这些功能。
+
+公开版 330 基于上游 324，使用上游发布的 APK 增量构建，支持 armeabi-v7a。对应源码见 [330 标签](https://github.com/blackoutbs/OpenHC_SKODA/tree/v0.3.8-android4-haoke6-330)。从源码构建还需安装 Android NDK 和 CMake 来编译 USB 兼容库，身份配置和签名请参考下方构建说明。
+
+## 上游 OpenHC 项目说明
 
 **开源的 HiCar 车机端。** 装在安卓车机上，华为手机用数据线或无线投屏到车机屏幕。
 

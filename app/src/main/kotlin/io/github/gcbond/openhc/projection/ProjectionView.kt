@@ -169,6 +169,7 @@ class ProjectionView @JvmOverloads constructor(
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
+        io.github.gcbond.openhc.platform.media.HaokePlayback.projectionFocus(this, hasWindowFocus)
         if (hasWindowFocus) {
             // 弹框、下拉通知栏之后系统可能把栏放出来，拿回焦点时再藏一次。
             if (immersive) hideSystemBars()

@@ -1,0 +1,105 @@
+package io.github.gcbond.openhc.platform.media;
+
+import android.app.Activity;
+import android.os.SystemClock;
+import android.util.Log;
+import android.view.SurfaceView;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import java.lang.ref.WeakReference;
+import io.github.gcbond.openhc.platform.bluetooth.HaokeBluetooth;
+
+/** AC822X shares its video overlay with the stock camera. Never start or control the camera. */
+public final class HaokePlayback {
+    private HaokePlayback() {}
+    private static final boolean ENABLED = HaokeBluetooth.supported();
+    private static WeakReference<Activity> foreground = new WeakReference<Activity>(null);
+    private static WeakReference<View> current = new WeakReference<View>(null);
+    private static final int SETTLE_MS = 450;
+    public static boolean legacyDisplay() { return ENABLED; }
+
+    // UI thread. Hide the SurfaceView itself on Jelly Bean, even before windowStop.
+    private static void hide(View child) {
+        if (child == null) return;
+        child.removeCallbacks(restore);
+        if (child.getVisibility() != View.INVISIBLE) {
+            child.setVisibility(View.INVISIBLE);
+            Log.i("OpenHC-Display","video hidden, yielding surface");
+        }
+    }
+    private static final Runnable restore = new Runnable() {
+        public void run() {
+            View v = current.get();
+            Activity a = foreground.get();
+            if (v == null || a == null || v.getContext() != a || a.isFinishing()
+                    || !a.hasWindowFocus() || v.getWindowToken() == null || v.getWindowVisibility() != View.VISIBLE) return;
+            if (v.getVisibility() != View.VISIBLE) {
+                v.setVisibility(View.VISIBLE);
+                Log.i("OpenHC-Display","video resumed in focused window");
+            }
+        }
+    };
+    private static void schedule(View child) {
+        if (child == null || child.getVisibility() == View.VISIBLE) return;
+        child.removeCallbacks(restore);
+        child.postDelayed(restore, SETTLE_MS);
+    }
+    public static void resumed(Activity activity) {
+        if (!ENABLED) return;
+        foreground = new WeakReference<Activity>(activity);
+        schedule(current.get());
+    }
+    public static void paused(Activity activity) {
+        if (!ENABLED || foreground.get() != activity) return;
+        foreground.clear();
+        hide(current.get());
+    }
+    public static void projectionFocus(ViewGroup projection, boolean focused) {
+        if (!ENABLED || projection.getChildAt(0) != current.get()) return;
+        if (focused) schedule(current.get()); else hide(current.get());
+    }
+    public static void prepareFrame(ViewGroup parent, View view) {
+        if (!ENABLED || !(parent instanceof FrameLayout) || parent.getChildAt(0) != view) {
+            parent.removeView(view);
+            return;
+        }
+        // Only remove old status labels. Reparenting the video destroys its Surface.
+        while (parent.getChildCount() > 1) parent.removeViewAt(parent.getChildCount()-1);
+    }
+    public static FrameLayout mount(FrameLayout frame, View view, ViewGroup.LayoutParams params) {
+        if (ENABLED && view instanceof ViewGroup) {
+            View child = ((ViewGroup)view).getChildAt(0);
+            if (child instanceof SurfaceView) {
+                if (child != current.get()) {
+                    hide(current.get());
+                    current = new WeakReference<View>(child);
+                }
+                Activity a = foreground.get();
+                if (a == null || a != view.getContext() || !a.hasWindowFocus()) hide(child);
+                else schedule(child);
+            }
+            if (view.getParent() instanceof FrameLayout) return (FrameLayout)view.getParent();
+        }
+        frame.addView(view,params);
+        return frame;
+    }
+
+    // Called under the decoder lock. Mark frames received while hidden as history
+    // immediately before rewind, so they decode in order but only the newest is shown.
+    public static void finishHistory(FrameCache cache) {
+        if (!cache.getHistoryComplete()) return;
+        long now = SystemClock.elapsedRealtime();
+        while (cache.getPendingEntries() > 0) cache.markFed(now);
+    }
+
+    private static final ThreadLocal<Long> lastStats = new ThreadLocal<Long>();
+    public static boolean statsDue() {
+        if (!ENABLED) return true;
+        long now = SystemClock.elapsedRealtime();
+        Long prev = lastStats.get();
+        if (prev != null && now - prev < 1000L) return false;
+        lastStats.set(now);
+        return true;
+    }
+}

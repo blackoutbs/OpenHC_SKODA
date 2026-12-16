@@ -182,8 +182,8 @@ internal class NcmUsbLink private constructor(
          * 把接口切到指定备用设置。
          *
          * `UsbDeviceConnection.setInterface` 是 API 21 才有，而且它自己按 `getAlternateSetting` 取号；
-         * 安卓 4.1～4.4 上用 USB 规范里的标准请求 `SET_INTERFACE`（bmRequestType=0x01 出、bRequest=0x0B）
-         * 走 `controlTransfer`，备用设置号由调用方从描述符里数出来传进来。
+         * 海科 AC822X 上通过已授权的连接调用 USBDEVFS_SETINTERFACE，使内核同步更新批量端点。
+         * 其他旧设备沿用标准 SET_INTERFACE 控制传输。备用设置号来自描述符。
          *
          * **不能把备用设置号写死成 0**：NCM 数据口的备用 0 是没有端点的那个设置，切过去之后
          * bulkTransfer 每次都会立刻返回 -1，数据面一帧也收不到（4.2 车机上实测）。
@@ -197,10 +197,7 @@ internal class NcmUsbLink private constructor(
                 return connection.setInterface(iface)
             }
             return try {
-                val n = connection.controlTransfer(
-                    SET_INTERFACE_REQUEST_TYPE, SET_INTERFACE_REQUEST, alternateSetting, iface.id,
-                    null, 0, CONTROL_TIMEOUT_MS,
-                )
+                val n = HaokeUsb.selectNcm(connection, iface, alternateSetting)
                 n >= 0
             } catch (e: RuntimeException) {
                 false

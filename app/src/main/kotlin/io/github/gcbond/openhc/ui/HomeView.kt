@@ -202,7 +202,7 @@ internal class HomeView(context: Context) : ScrollView(context) {
         val wirelessNotice = wireless.notice?.takeUnless { wiredOnly || it == WirelessNotice.WiredOnly }
             ?.let { wirelessNoticeText(context, it) }
         // 缺身份参数由上面的身份提示卡片说，不重复。
-        val hold = wireless.autoHold?.takeIf { !wiredOnly && it.needsAction() && it != AutoHold.IDENTITY_MISSING }
+        val hold = HaokeHome.banner(wireless.autoHold)?.takeIf { !wiredOnly && it.needsAction() && it != AutoHold.IDENTITY_MISSING }
         val holdText = hold?.let { wirelessAutoHoldText(context, it) }
         if (wiredNotice == null && wirelessNotice == null && holdText == null) return null
         val column = context.column()
@@ -278,6 +278,8 @@ internal class HomeView(context: Context) : ScrollView(context) {
         /** 设置里开着「首页显示『快速回连』」。 */
         quickConnect: Boolean,
     ): View {
+        HaokeHome.card(this, wired, wireless, identityLoaded, wiredOnly, carHotspot, wifiDirect,
+            actions, wirelessActions, onShowProjection, fill, lastPhone, quickConnect)?.let { return it }
         val inner = context.column().apply { gravity = Gravity.CENTER_HORIZONTAL }
         when {
             wired.phase != Phase.IDLE -> {

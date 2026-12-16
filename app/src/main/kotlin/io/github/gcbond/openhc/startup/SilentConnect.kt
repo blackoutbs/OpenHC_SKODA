@@ -133,6 +133,8 @@ internal class ProjectionSurfacer(private val app: OpenHcApp) {
 
     /** 主线程。 */
     fun onStateChanged() {
+        // 原厂倒车窗口和桌面优先。静默连接仍可在后台保持，显示交给用户或系统恢复。
+        if (io.github.gcbond.openhc.platform.media.HaokePlayback.legacyDisplay()) return
         val wired = app.connection.state.value
         // 无线调度还没建的话不为看一眼状态去建它（建的时候会注册广播、启停组件）。
         val wireless = app.wirelessIfCreated?.state?.value ?: WirelessUiState()

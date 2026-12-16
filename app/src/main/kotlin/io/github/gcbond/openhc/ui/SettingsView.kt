@@ -1311,7 +1311,7 @@ internal class SettingsView(context: Context) : ScrollView(context) {
         Toast.makeText(context, R.string.settings_bluetooth_test_running, Toast.LENGTH_SHORT).show()
         Thread({
             val result = try {
-                io.github.gcbond.openhc.platform.bluetooth.RfcommListeners.selfTest(context)
+                HaokeDualTest.dualTest(io.github.gcbond.openhc.platform.bluetooth.RfcommListeners, context)
             } catch (e: Exception) {
                 "自检出错：${e.javaClass.simpleName}：${e.message}"
             }
@@ -1445,7 +1445,7 @@ internal class SettingsView(context: Context) : ScrollView(context) {
             LePairingStage.EXPIRED -> context.getString(R.string.le_pair_expired)
             LePairingStage.FAILED -> when (status.failure) {
                 LePairingFailure.NO_BLUETOOTH -> context.getString(R.string.le_pair_failed_no_bluetooth)
-                LePairingFailure.BLUETOOTH_OFF -> context.getString(R.string.le_pair_failed_bluetooth_off)
+                LePairingFailure.BLUETOOTH_OFF -> HaokeHome.pairingError(context, R.string.le_pair_failed_bluetooth_off)
                 LePairingFailure.PERMISSIONS -> context.getString(R.string.le_pair_failed_permissions)
                 LePairingFailure.NAME_UNKNOWN -> context.getString(R.string.le_pair_failed_name_unknown, name)
                 LePairingFailure.NAME_NOT_SAVED -> context.getString(R.string.le_pair_failed_name_not_saved)

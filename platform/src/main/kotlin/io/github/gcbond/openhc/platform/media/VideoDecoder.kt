@@ -353,7 +353,7 @@ class VideoDecoder @JvmOverloads constructor(
             if (closed) return
             // 安卓 4.1 没有 setCallback，解码靠这个循环轮询驱动。
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) pumpLegacy()
-            onTick()
+            if (HaokePlayback.statsDue()) onTick()
             // 低版本轮询要密一些（解码线程没有回调叫醒，全靠这里），高版本只是统计节拍。
             handler.postDelayed(this, if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) LEGACY_TICK_MS else options.statsIntervalMs)
         }
@@ -362,6 +362,12 @@ class VideoDecoder @JvmOverloads constructor(
     /** 安卓 4.1 的轮询入口：在解码线程上跑，拿锁、取当前解码器、排空一遍。 */
     private fun pumpLegacy() {
         lock.withLock {
+            if (codec == null && HaokePlayback.legacyDisplay() && !closed &&
+                !waitingForSync && viewSurface?.isValid == true
+            ) {
+                HaokePlayback.finishHistory(cache)
+                rebuildFromCacheLocked(0)
+            }
             val c = codec ?: return
             if (flushing || c === retiringCodec) return
             drainLegacyLocked(c)
@@ -437,7 +443,9 @@ class VideoDecoder @JvmOverloads constructor(
                     }
                 }
             }
-            teardownLocked(ResyncReason.SURFACE_LOST)
+            // API 17 无法切换输出面。交还硬件，只保留当前会话的有界视频缓存。
+            if (HaokePlayback.legacyDisplay()) releaseCodecLocked()
+            else teardownLocked(ResyncReason.SURFACE_LOST)
         }
     }
 
@@ -670,7 +678,9 @@ class VideoDecoder @JvmOverloads constructor(
                 DiagLog.w(TAG, "关键帧之前没收到完整的 SPS/PPS，继续等")
                 return drop(null)
             }
-            if (!configureLocked(sps)) return drop(null)
+            // 后台只缓存。恢复时若已有连续历史，交由解码线程从段首重放。
+            val defer = HaokePlayback.legacyDisplay() && (viewSurface == null || !waitingForSync)
+            if (!defer && !configureLocked(sps)) return drop(null)
         }
         waitingForSync = false
 
