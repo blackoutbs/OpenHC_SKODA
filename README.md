@@ -12,6 +12,8 @@
 
 公开版 330 基于上游 324，使用上游发布的 APK 增量构建，支持 armeabi-v7a。对应源码见 [330 标签](https://github.com/blackoutbs/OpenHC_SKODA/tree/v0.3.8-android4-haoke6-330)。从源码构建还需安装 Android NDK 和 CMake 来编译 USB 兼容库，身份配置和签名请参考下方构建说明。
 
+默认分支的 331 源码同时保留了 0.3.9 的中转模式。330 安装包不含这项功能。
+
 ## 上游 OpenHC 项目说明
 
 **开源的 HiCar 车机端。** 装在安卓车机上，华为手机用数据线或无线投屏到车机屏幕。
