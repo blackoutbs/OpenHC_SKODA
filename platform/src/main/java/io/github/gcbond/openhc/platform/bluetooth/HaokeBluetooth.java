@@ -13,20 +13,21 @@ import java.lang.reflect.Field;
 import java.math.BigInteger;
 import java.security.MessageDigest;
 
-/** AC822X 专用。只调用原厂的两个只读接口，不接管 IVT 串口。 */
+/** AC822X 专用。只查询开关、连接与通话标志，不接管 IVT 串口。 */
 public final class HaokeBluetooth {
     private HaokeBluetooth() {}
 
-    // 这版 IHKService 的两个无参数 getter。其他固件的事务编号可能有不同含义。
+    // 这版 IHKService 的无参数 getter。其他固件的事务编号可能有不同含义。
     private static final int GET_BT_ENABLE = 84;
     private static final int IS_BT_CONNECTED = 91;
+    private static final int IS_BT_CALLING = 92;
     private static final String DESCRIPTOR = "com.haokegroup.android.hkserver.aidl.IHKService";
     private static final String KNOWN_SHA256 =
             "d66ee46b7f2ea44d415e053c91fad83007d9a9f8bdab12cb63dfb11eb89f3ab7";
 
     private static volatile Boolean verified;
     public static final int UNKNOWN = -1, OFF = 0, ON = 1, CONNECTED = 2;
-    public static final String MANUAL_DIAL = "海科手动连接";
+    public static final String MANUAL_DIAL = "AC822X 手动连接";
 
     public static boolean supported() {
         if (!matchesDevice(Build.MANUFACTURER, Build.MODEL, Build.VERSION.SDK_INT)) return false;
@@ -51,13 +52,30 @@ public final class HaokeBluetooth {
         return connected == 1 ? CONNECTED : connected == 0 ? ON : UNKNOWN;
     }
 
+    private static IBinder service() throws Exception {
+        IBinder binder = (IBinder) Class.forName("android.os.ServiceManager")
+                .getMethod("checkService", String.class).invoke(null, "haoke.service");
+        return binder != null && DESCRIPTOR.equals(binder.getInterfaceDescriptor()) ? binder : null;
+    }
+
+    /** IHKService.isBtCalling()，只在连接工作线程读取，不获取通话详情。 */
+    public static int calling() {
+        if (!supported()) return UNKNOWN;
+        try {
+            IBinder binder = service();
+            int flag = binder == null ? UNKNOWN : readFlag(binder, IS_BT_CALLING);
+            return flag == 0 || flag == 1 ? flag : UNKNOWN;
+        } catch (Exception unavailable) {
+            return UNKNOWN;
+        }
+    }
+
     /** 调用者必须使用后台线程。 */
     public static int readState() {
         if (!supported()) return UNKNOWN;
         try {
-            IBinder service = (IBinder) Class.forName("android.os.ServiceManager")
-                    .getMethod("checkService", String.class).invoke(null, "haoke.service");
-            if (service == null || !DESCRIPTOR.equals(service.getInterfaceDescriptor())) return UNKNOWN;
+            IBinder service = service();
+            if (service == null) return UNKNOWN;
             int enabled = readFlag(service, GET_BT_ENABLE);
             return classify(enabled, enabled == 1 ? readFlag(service, IS_BT_CONNECTED) : -1);
         } catch (Exception unavailable) {
@@ -89,7 +107,7 @@ public final class HaokeBluetooth {
 
     public static String failure(String detail) {
         if (!supported()) return null;
-        String reason = "开监听失败：海科车机未建立 HiCar 蓝牙通道，" + detail;
+        String reason = "开监听失败：车机未建立 HiCar 蓝牙通道，" + detail;
         android.util.Log.w("OpenHC-Haoke", reason);
         return reason;
     }

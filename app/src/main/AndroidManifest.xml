@@ -105,7 +105,7 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="false"
         android:icon="@drawable/ic_launcher"
-        android:label="OpenHC 海科版"
+        android:label="@string/app_label"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 

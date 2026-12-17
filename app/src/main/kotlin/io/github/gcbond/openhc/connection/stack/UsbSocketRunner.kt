@@ -1,5 +1,7 @@
 package io.github.gcbond.openhc.connection.stack
 
+import io.github.gcbond.openhc.connection.HaokeStability
+
 import io.github.gcbond.openhc.core.common.MalformedMessageException
 import io.github.gcbond.openhc.core.session.SessionAction
 import io.github.gcbond.openhc.core.session.SessionChannel
@@ -273,6 +275,7 @@ class UsbSocketRunner(
         var loggedErrors = 0L
         var reclaimed = false
         while (running.get()) {
+            if (!HaokeStability.beforeRead(inboundFrames, outboundBlocks, running)) return
             val count = try {
                 link.receive(buffer, options.usbReadTimeoutMillis)
             } catch (e: Exception) {
@@ -326,6 +329,7 @@ class UsbSocketRunner(
             try {
                 Ntb16.parse(buffer, 0, count, sink)
                 if (framesFromPhone.get() > loggedFrames) {
+                    reclaimed = HaokeStability.afterBlock(reclaimed)
                     loggedFrames = framesFromPhone.get()
                     if (loggedFrames <= 5L || loggedFrames % 200L == 0L) options.log("累计收到 $loggedFrames 个以太网帧")
                 }

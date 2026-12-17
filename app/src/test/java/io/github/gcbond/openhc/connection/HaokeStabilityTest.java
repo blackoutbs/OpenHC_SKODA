@@ -1,0 +1,62 @@
+package io.github.gcbond.openhc.connection;
+
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class HaokeStabilityTest {
+    @Test public void failedStreamOnlyReplacedOnceAndOtherStreamsContinue() {
+        HaokeStability.Failures failures = new HaokeStability.Failures();
+        Object media = new Object(), navigation = new Object();
+        assertFalse(failures.pending());
+        failures.mark(media, 1000);
+        failures.mark(media, 1400);
+        assertFalse(failures.take(media, 2499));
+        assertFalse(failures.take(navigation, 3000));
+        assertTrue(failures.take(media, 3000));
+        assertFalse(failures.take(media, 3001));
+        assertFalse(failures.pending());
+    }
+
+    @Test public void recoveryRearmsOnlyAfterSustainedTraffic() {
+        HaokeStability.Link link = new HaokeStability.Link();
+        for (int i = 0; i < 100; i++) assertFalse(link.recovered(i * 100L));
+        assertTrue(link.recovered(10000));
+        for (int i = 0; i < 100; i++) assertFalse(link.recovered(10100L + i * 100L));
+        assertFalse(link.recovered(25000));
+        for (int i = 1; i <= 12; i++) assertFalse(link.recovered(25000L + i * 1000L));
+    }
+
+    @Test public void slowConsumerDoesNotLoseOrReorderFrames() throws Exception {
+        final LinkedBlockingQueue<Integer> input = new LinkedBlockingQueue<Integer>();
+        final AtomicBoolean running = new AtomicBoolean(true);
+        for (int i = 0; i < 256; i++) input.add(i);
+        FutureTask<Boolean> read = new FutureTask<Boolean>(() -> HaokeStability.waitForRoom(input, running));
+        Thread thread = new Thread(read);
+        thread.setDaemon(true);
+        thread.start();
+        try {
+            for (int i = 0; i < 127; i++) assertEquals(i, input.remove().intValue());
+            assertFalse(read.isDone());
+            assertEquals(127, input.remove().intValue());
+            assertTrue(read.get(2, TimeUnit.SECONDS));
+            for (int i = 128; i < 256; i++) assertEquals(i, input.remove().intValue());
+        } finally { running.set(false); }
+    }
+
+    @Test public void stopInterruptsBackpressure() throws Exception {
+        final LinkedBlockingQueue<Integer> input = new LinkedBlockingQueue<Integer>();
+        for (int i = 0; i < 256; i++) input.add(i);
+        final AtomicBoolean running = new AtomicBoolean(true);
+        FutureTask<Boolean> read = new FutureTask<Boolean>(() -> HaokeStability.waitForRoom(input, running));
+        Thread thread = new Thread(read);
+        thread.setDaemon(true);
+        thread.start();
+        running.set(false);
+        assertFalse(read.get(2, TimeUnit.SECONDS));
+        assertEquals(256, input.size());
+    }
+}

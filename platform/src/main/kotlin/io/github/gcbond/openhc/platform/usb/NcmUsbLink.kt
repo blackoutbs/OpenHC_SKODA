@@ -182,7 +182,7 @@ internal class NcmUsbLink private constructor(
          * 把接口切到指定备用设置。
          *
          * `UsbDeviceConnection.setInterface` 是 API 21 才有，而且它自己按 `getAlternateSetting` 取号；
-         * 海科 AC822X 上通过已授权的连接调用 USBDEVFS_SETINTERFACE，使内核同步更新批量端点。
+         * 杰发 AC822X 的已识别固件通过已授权的连接调用 USBDEVFS_SETINTERFACE，使内核同步更新批量端点。
          * 其他旧设备沿用标准 SET_INTERFACE 控制传输。备用设置号来自描述符。
          *
          * **不能把备用设置号写死成 0**：NCM 数据口的备用 0 是没有端点的那个设置，切过去之后

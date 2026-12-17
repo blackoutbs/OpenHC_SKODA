@@ -211,6 +211,7 @@ class ConnectionController(context: Context) {
 
     /** 首页「停止」：本次连接按顺序收尾，不再自动重连。 */
     fun stop() = post {
+        HaokeWired.cancelRecovery()
         connectionWanted = false
         // 手机还插着时用户点了停止：这次插入不再自动开始，拔下重插（或点开始）再说。
         stoppedWhilePlugged = phonePresent()
@@ -329,6 +330,7 @@ class ConnectionController(context: Context) {
     }
 
     private fun beginAttempt() {
+        HaokeWired.cancelRecovery()
         if (attempt != null) return
         val identity = when (val loaded = IdentityLoader.load(app)) {
             is IdentityLoader.Result.Loaded -> loaded.assets
@@ -394,13 +396,15 @@ class ConnectionController(context: Context) {
                 mediaKeyInput = MediaKeyPreferences(app).enabled,
                 audio = audio,
                 mic = mic,
+                preferWiredCalls = HaokeWired.preferCalls(app),
+                preferTcpKeepAlive = HaokeWired.preferTcp(app),
             )
         } catch (e: IllegalArgumentException) {
             return block(Notice.StartFailed("配置不合法：${e.message}"))
         }
         if (!requestForeground()) return block(Notice.StartFailed(FOREGROUND_FAILED))
 
-        val grace = UsbAutoConnectPolicy.permissionGraceMs(UsbAutoConnect.isEnabled(app), settings.usbAttachAccepted)
+        val grace = HaokeWired.usbGrace(UsbAutoConnectPolicy, UsbAutoConnect.isEnabled(app), settings.usbAttachAccepted)
         val current = Attempt(++attemptCounter, identity, config, grace, resumePort)
         attempt = current
         inputTarget = current
@@ -860,6 +864,7 @@ class ConnectionController(context: Context) {
             inputTarget = null
         }
         val cause = current.causes.result()
+        if (HaokeWired.permissionDeclined(cause)) stoppedWhilePlugged = true
         // 手机要求免码回连、车机上却没有它的信任记录：拔线重插、重试多少次都过不去（手机不会改发 has_pin=true）。
         // 这种情况不能进「拔线重插」那个阶段——那提示会把人引去拔插线，而真正要做的是在手机上删除这台车机重新配对。
         val authNotTrusted = (cause as? EndCause.Session)?.reason.let {
@@ -868,6 +873,7 @@ class ConnectionController(context: Context) {
         val keepConnecting = connectionWanted && current.replugRequired && cause !is EndCause.UserStop && !authNotTrusted
         // 等切换时已经拔下够久：不用再等拔线重插。
         val replugPending = current.replugRequired && !current.replugSatisfied && !authNotTrusted
+        if (keepConnecting && replugPending) HaokeWired.watchCall(app, current.wired, current.audio, cause)
         DiagLog.i(
             TAG,
             "第 ${current.id} 次连接已收尾：$cause；" + when {
@@ -877,7 +883,6 @@ class ConnectionController(context: Context) {
                 else -> "手机已经拔下够久，可以直接再插"
             },
         )
-        // 这次连接彻底结束了：待接管的端口不再有效（手机那边也会自己退回普通状态）。
         settings.pendingControlPort = 0
         if (replugPending) gate.arm(SystemClock.elapsedRealtime(), phonePresent())
         if (!keepConnecting) connectionWanted = false
@@ -912,9 +917,9 @@ class ConnectionController(context: Context) {
             val now = SystemClock.elapsedRealtime()
             val present = phonePresent()
             gate.onPresence(present, now)
-            if (gate.isOpen(now)) {
+            if (HaokeWired.gateReady(gate.isOpen(now), connectionWanted, present)) {
                 gate.disarm()
-                DiagLog.i(TAG, "手机已拔下 ${REPLUG_ABSENT_MS / 1000} 秒以上，可以重新连接")
+                DiagLog.i(TAG, "已满足重新连接条件")
                 if (connectionWanted && attempt == null) beginAttempt()
                 return
             }

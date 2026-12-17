@@ -19,6 +19,30 @@ public final class HaokePlayback {
     private static final int SETTLE_MS = 450;
     public static boolean legacyDisplay() { return ENABLED; }
 
+    // 只保留当前音频会话的通话标志。来电、语音轨可分别结束，普通媒体暂停不算通话。
+    private static WeakReference<Object> callOwner = new WeakReference<Object>(null);
+    private static int callBits;
+    private static long endedAt = -1;
+    public static synchronized void noteCall(Object owner, boolean on, boolean track) {
+        if (!ENABLED || owner == null) return;
+        if (owner != callOwner.get()) {
+            if (!on) return;
+            callOwner = new WeakReference<Object>(owner);
+            callBits = 0;
+            endedAt = -1;
+        }
+        int mask = track ? 2 : 1;
+        int before = callBits;
+        callBits = on ? callBits | mask : callBits & ~mask;
+        if (before != 0 && callBits == 0) endedAt = SystemClock.elapsedRealtime();
+    }
+
+    public static synchronized boolean takeRecentCall(Object owner) {
+        if (owner == null || owner != callOwner.get()) return false;
+        callOwner.clear();
+        return callBits != 0 || (endedAt >= 0 && SystemClock.elapsedRealtime() - endedAt <= 10000L);
+    }
+
     // UI thread. Hide the SurfaceView itself on Jelly Bean, even before windowStop.
     private static void hide(View child) {
         if (child == null) return;

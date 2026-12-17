@@ -15,6 +15,32 @@ class ControlSessionTest {
 
     private val phone = Phone()
 
+    @Test fun legacyUdpWithoutRepliesExpiresAt162Seconds() {
+        val (session, _) = encryptedSession(nowMillis = 0, select = "UdpKA: 1\r\nUdpKAport: 52000\r\n")
+        for (second in 1L..161L) {
+            assertTrue(session.onTick(second * 1000).none { it is DmsdpEvent.KeepAliveTimeout })
+        }
+        assertEquals(KeepAliveMode.UDP, session.onTick(162000).only<DmsdpEvent.KeepAliveTimeout>().mode)
+    }
+
+    @Test fun tcpKeepsRunningWithHeartbeatsButDetectsAnActualLoss() {
+        val config = DmsdpConfig(
+            host = Synthetic.host(), deviceId = Synthetic.SELF_ID, bluetoothMac = "02:00:00:00:00:00",
+            localIp = Synthetic.LOCAL_IP, phoneIp = Synthetic.PHONE_IP, advertiseUdpKeepAlive = false,
+        )
+        val (session, _) = encryptedSession(config, nowMillis = 0, select = "UdpKA: 0\r\n")
+        for (second in 1L..1800L) {
+            val now = second * 1000
+            val frame = phone.encryptedText("GET_PARAMETER * DMSDP/1.0\r\nCSeq: ${second + 2}\r\n\r\n")
+            session.feed(DmsdpChannel.CONTROL, frame, now - 100)
+            assertIs<DmsdpAction.Send>(session.onTick(now).single())
+        }
+        for (second in 1801L..1809L) {
+            assertTrue(session.onTick(second * 1000).none { it is DmsdpEvent.KeepAliveTimeout })
+        }
+        assertEquals(KeepAliveMode.TCP, session.onTick(1810000).only<DmsdpEvent.KeepAliveTimeout>().mode)
+    }
+
     /** 整段 TCP 保活会话：每个发出的字节都与另一份实现在同一随机数序列下的输出一致。 */
     @Test
     fun wholeTcpSessionMatchesCrossVectors() {

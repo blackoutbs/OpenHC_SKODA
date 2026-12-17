@@ -7,6 +7,7 @@ import android.os.Handler;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -17,6 +18,8 @@ import java.util.concurrent.Executors;
 
 import io.github.gcbond.openhc.OpenHcApp;
 import io.github.gcbond.openhc.connection.ConnectionUiState;
+import io.github.gcbond.openhc.connection.HaokeWired;
+import io.github.gcbond.openhc.connection.UsbAutoConnect;
 import io.github.gcbond.openhc.connection.Notice;
 import io.github.gcbond.openhc.connection.Phase;
 import io.github.gcbond.openhc.platform.bluetooth.HaokeBluetooth;
@@ -55,6 +58,9 @@ public final class HaokeHome {
     public static View card(View home, ConnectionUiState wired, WirelessUiState wireless,
             boolean loaded, boolean wiredOnly, boolean hotspot, boolean direct, HomeActions usb,
             WirelessActions radio, Function0<Unit> show, boolean fill, final String last, boolean quick) {
+        if (wired.getPhase() == Phase.REPLUG_REQUIRED && HaokeWired.waitingForCall()) {
+            return callRecovery(home.getContext(), usb, fill);
+        }
         if (!loaded || wired.getPhase() != Phase.IDLE || wireless.getPhase() != WirelessPhase.IDLE
                 || !HaokeBluetooth.supported()) return null;
         // Retain the original recovery controls when a prerequisite needs attention.
@@ -86,8 +92,69 @@ public final class HaokeHome {
             });
         }
         body.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout options = new LinearLayout(c);
+        options.setGravity(Gravity.CENTER);
+        final CheckBox usbAuto = option(c, "插线自动连接", UsbAutoConnect.INSTANCE.isEnabled(c));
+        usbAuto.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                UsbAutoConnect.INSTANCE.setEnabled(c, usbAuto.isChecked());
+                boolean enabled = UsbAutoConnect.INSTANCE.isEnabled(c);
+                usbAuto.setChecked(enabled);
+                Toast.makeText(c, enabled ? "首次插线请勾选「默认使用」。手机和 USB 网卡可能各确认一次。" :
+                        "插线自动连接已关闭", Toast.LENGTH_LONG).show();
+            }
+        });
+        final CheckBox calls = option(c, "HiCar 通话优先", HaokeWired.preferCalls(c));
+        calls.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                HaokeWired.setPreferCalls(c, calls.isChecked());
+                Toast.makeText(c, calls.isChecked() ? "有线通话请开启车机麦克风。若仍走蓝牙，可在手机上关闭此配对的通话音频。" :
+                        "下次连接使用原通话协商方式", Toast.LENGTH_LONG).show();
+            }
+        });
+        options.addView(usbAuto, new LinearLayout.LayoutParams(0, -2, 1f));
+        options.addView(calls, new LinearLayout.LayoutParams(0, -2, 1f));
+        final CheckBox keepAlive = option(c, "TCP 保活", HaokeWired.preferTcp(c));
+        keepAlive.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                HaokeWired.setPreferTcp(c, keepAlive.isChecked());
+                Toast.makeText(c, keepAlive.isChecked() ? "下次插线优先使用 TCP 保活" :
+                        "下次插线恢复原来的保活协商方式", Toast.LENGTH_SHORT).show();
+            }
+        });
+        options.addView(keepAlive, new LinearLayout.LayoutParams(0, -2, 1f));
+        body.addView(options, new LinearLayout.LayoutParams(-1, -2));
         status.addOnAttachStateChangeListener(new Watch(status));
         return WidgetsKt.cardBox(c, body, fill);
+    }
+
+    private static View callRecovery(Context c, HomeActions usb, boolean fill) {
+        LinearLayout body = WidgetsKt.column(c);
+        body.setGravity(Gravity.CENTER_HORIZONTAL);
+        final TextView message = label(c, "通话期间连接中断，请保持插线，挂断后将尝试恢复", 17, Palette.INSTANCE.getText());
+        body.addView(message);
+        LinearLayout row = new LinearLayout(c);
+        button(row, "手动重试", false, usb.getOnRetryNow());
+        button(row, "停止", false, usb.getOnStop());
+        body.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        message.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (message.getWindowToken() == null) return;
+                if (HaokeWired.waitingForCall()) message.postDelayed(this, 1000);
+                else message.setText("自动恢复已结束，若仍未连接，请手动重试或重新插线");
+            }
+        }, 1000);
+        return WidgetsKt.cardBox(c, body, fill);
+    }
+
+    private static CheckBox option(Context c, String title, boolean checked) {
+        CheckBox box = new CheckBox(c);
+        box.setText(title);
+        box.setChecked(checked);
+        box.setTextColor(Palette.INSTANCE.getText());
+        box.setTextSize(15);
+        box.setMinHeight(dp(c, 48));
+        return box;
     }
 
     private static int dp(Context c, int n) {

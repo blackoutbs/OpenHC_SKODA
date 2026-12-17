@@ -2,6 +2,7 @@ package io.github.gcbond.openhc.audio
 
 import android.content.Context
 import android.os.SystemClock
+import io.github.gcbond.openhc.connection.HaokeStability
 import io.github.gcbond.openhc.core.dmsdp.audio.AudioBus
 import io.github.gcbond.openhc.core.dmsdp.audio.AudioCodec
 import io.github.gcbond.openhc.core.dmsdp.audio.AudioEndReason
@@ -106,7 +107,10 @@ internal class AudioOutput(
             when (event) {
                 is AudioPlayer.Event.Started, is AudioPlayer.Event.Resumed -> sound(true)
                 is AudioPlayer.Event.Starved -> sound(false)
-                is AudioPlayer.Event.Failed -> if (event.fatal) sound(false)
+                is AudioPlayer.Event.Failed -> if (event.fatal) {
+                    HaokeStability.failedStream(this)
+                    sound(false)
+                }
                 else -> Unit
             }
         }
@@ -356,7 +360,8 @@ internal class AudioOutput(
         val info = packet.stream
         val key = StreamKey(info.dataSessionId, packet.lane, packet.route)
         streams[key]?.let { existing ->
-            if (existing.player.format.encoding == encodingOf(packet.codec)) return existing
+            if (existing.player.format.encoding == encodingOf(packet.codec) &&
+                !HaokeStability.replaceStream(existing)) return existing
             streams.remove(key)
             stale += existing
         }

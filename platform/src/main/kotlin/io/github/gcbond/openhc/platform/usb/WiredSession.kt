@@ -152,6 +152,8 @@ class WiredSession(
                 log("界面回到前台：USB 授权已经有了（$stage），继续")
                 return@post permissionGranted(device)
             }
+            // 原厂授权框、来电浮窗都能触发 onResume。由 awaitPermission 独自发起申请。
+            if (HaokeUsb.singlePrompt()) return@post
             log("界面回到前台：还在等 USB 授权（$stage），重新弹一次授权框")
             requestPermissionNow(usb, device, stage, phaseToken)
         }
@@ -294,6 +296,7 @@ class WiredSession(
     }
 
     private fun onNcmDevice(device: UsbDevice) {
+        HaokeUsb.rememberNcm(this, device)
         target = device.deviceName
         enterPhase(Phase.PERMISSION_NCM)
         log("手机已切成 USB 网卡 ${UsbDescriber.summary(device)} ${device.deviceName}")
@@ -438,7 +441,7 @@ class WiredSession(
         // 刚弹过就不要再弹：回到前台补授权（onUiForeground）和 awaitPermission 自带的检查会前后脚都走到这里，
         // 实测（日志 22:43:29）两次相隔 150ms 弹了两个框，用户点掉一个还以为没生效。
         val now = SystemClock.uptimeMillis()
-        if (now - lastPermissionRequestAt < PERMISSION_REQUEST_GAP_MS) return
+        if (!HaokeUsb.singlePrompt() && now - lastPermissionRequestAt < PERMISSION_REQUEST_GAP_MS) return
         lastPermissionRequestAt = now
         setState(WiredState.WaitingForUsbPermission(stage))
         log("请求 USB 授权（$stage）")
@@ -456,6 +459,7 @@ class WiredSession(
      * 结束会话不会要求拔线，按原样结束更简单，也免得反复弹框烦人。
      */
     private fun retryPermission(usb: UsbManager, device: UsbDevice, stage: UsbStage, token: Int, why: String): Boolean {
+        if (HaokeUsb.singlePrompt()) return false
         if (!PermissionRetryPolicy.shouldRetry(stage, carInfoSent, permissionRetries)) {
             if (stage == UsbStage.USB_NETWORK && carInfoSent) {
                 log("$why，已重试 $permissionRetries 次仍拿不到授权，放弃")

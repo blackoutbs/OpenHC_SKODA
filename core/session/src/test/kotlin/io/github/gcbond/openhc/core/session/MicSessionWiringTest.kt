@@ -44,10 +44,16 @@ class MicSessionWiringTest {
         override fun hisight(sessionKey: ByteArray, sink: AccessUnitSink) = fake.hisight(sessionKey, sink)
     }
 
-    private fun config(mic: MicSettings? = MicSettings()) = ReceiverConfig(
+    private fun config(
+        mic: MicSettings? = MicSettings(),
+        audio: AudioSettings? = null,
+        preferUsb: Boolean = false,
+        tcp: Boolean = false,
+        localIp: String = Synthetic.LOCAL_IP,
+    ) = ReceiverConfig(
         identity = Synthetic.IDENTITY,
         bluetoothAddress = Synthetic.BLUETOOTH,
-        localIp = Synthetic.LOCAL_IP,
+        localIp = localIp,
         controlPort = Synthetic.PORT,
         display = DisplaySettings(1280, 720, 30, dpi = 160, density = 1.0),
         authEnvelopeVersion = Synthetic.ENVELOPE_VERSION,
@@ -55,7 +61,40 @@ class MicSessionWiringTest {
         wallClock = { 1_767_312_000_000L },
         timeZone = TimeZone.getTimeZone("UTC"),
         mic = mic,
+        audio = audio,
+        preferWiredCalls = preferUsb,
+        preferTcpKeepAlive = tcp,
     )
+
+    @Test fun tcpKeepAliveDoesNotChangeAudioOrIdentity() {
+        val base = config(audio = AudioSettings())
+        val usb = config(audio = AudioSettings(), tcp = true)
+        val old = base.dmsdpConfig(Synthetic.LOCAL_IP)
+        val info = usb.dmsdpConfig(Synthetic.LOCAL_IP)
+        assertTrue(old.advertiseUdpKeepAlive)
+        assertFalse(info.advertiseUdpKeepAlive)
+        assertEquals(old.keepAliveRetry, info.keepAliveRetry)
+        assertEquals(old.deviceId, info.deviceId)
+        assertEquals(old.bluetoothMac, info.bluetoothMac)
+        assertEquals(old.speaker!!.transport, info.speaker!!.transport)
+    }
+
+    @Test fun wiredCallsKeepIdentityAndBothModemServices() {
+        val original = config(audio = AudioSettings(), localIp = "192.168.66.150")
+        val usb = config(audio = AudioSettings(), preferUsb = true, localIp = "192.168.66.150")
+        assertEquals(original.deviceId, usb.deviceId)
+        assertContentEquals(original.carInfo(), usb.carInfo())
+        assertEquals(original.bluetoothText, original.dmsdpConfig(Synthetic.LOCAL_IP).bluetoothMac)
+        val info = usb.dmsdpConfig(Synthetic.LOCAL_IP)
+        assertEquals("02:00:00:00:00:00", info.bluetoothMac)
+        assertTrue(info.speaker != null && info.mic != null && info.virtualModem != null)
+    }
+
+    @Test fun keepBluetoothWhenWiredAudioIsUnavailable() {
+        for (c in listOf(config(null, AudioSettings(), true), config(preferUsb = true))) {
+            assertEquals(c.bluetoothText, c.dmsdpConfig(Synthetic.LOCAL_IP).bluetoothMac)
+        }
+    }
 
     /** 手机一侧：JCE 的 AES/CTR，密钥是合成的 00..0f。 */
     private object PhoneSide {

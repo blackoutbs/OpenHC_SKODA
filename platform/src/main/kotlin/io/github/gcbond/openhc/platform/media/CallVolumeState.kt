@@ -50,10 +50,16 @@ object CallVolumeGate {
     private val state = CallVolumeState()
 
     @Synchronized
-    fun setCallPhase(owner: Any, on: Boolean) = state.setCallPhase(owner, on)
+    fun setCallPhase(owner: Any, on: Boolean) {
+        state.setCallPhase(owner, on)
+        HaokePlayback.noteCall(owner, on, false)
+    }
 
     @Synchronized
-    fun setCallTrack(owner: Any, on: Boolean) = state.setCallTrack(owner, on)
+    fun setCallTrack(owner: Any, on: Boolean) {
+        state.setCallTrack(owner, on)
+        HaokePlayback.noteCall(owner, on, true)
+    }
 
     @Synchronized
     fun clear(owner: Any) = state.clear(owner)

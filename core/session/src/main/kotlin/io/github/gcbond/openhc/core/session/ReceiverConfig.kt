@@ -76,6 +76,10 @@ class ReceiverConfig(
      * 声明了手机录音时就改用车机麦克风，车机采不到时对方听不到，所以默认关，由应用按设置和录音权限打开。
      */
     val mic: MicSettings? = null,
+    /** 仅有线的设备信息 101 不关联蓝牙免提。认证、carInfo 和设备 ID 仍使用原地址。 */
+    val preferWiredCalls: Boolean = false,
+    /** 有线连接可只提议控制通道保活，音频传输方式独立协商。 */
+    val preferTcpKeepAlive: Boolean = false,
 ) {
     /** 本机 deviceId（64 位大写十六进制）：认证里的本机身份、设备会话里的本机标识都用它。 */
     val deviceId: String = NearbySession.deviceId(identity.host, bluetoothAddress)
@@ -106,7 +110,7 @@ class ReceiverConfig(
     internal fun dmsdpConfig(phoneIp: String, phoneVersion: String? = null): DmsdpConfig = DmsdpConfig(
         host = identity.host,
         deviceId = deviceId,
-        bluetoothMac = bluetoothText,
+        bluetoothMac = if (preferWiredCalls && audio != null && mic != null) normalizeBluetooth(null) else bluetoothText,
         localIp = localIp,
         phoneIp = phoneIp,
         display = DmsdpConfig.Display(
@@ -121,6 +125,7 @@ class ReceiverConfig(
         speaker = audio?.let { DmsdpConfig.Speaker(it.transport, it.codec, it.multiBus, it.aacPhones, it.udpPhones) },
         mic = mic?.let { DmsdpConfig.Mic(it.profile) },
         virtualModem = if (mic != null) DmsdpConfig.VirtualModem() else null,
+        advertiseUdpKeepAlive = !preferTcpKeepAlive,
         phoneVersion = phoneVersion,
     )
 
