@@ -1,6 +1,7 @@
 package io.github.gcbond.openhc.connection.stack
 
 import io.github.gcbond.openhc.connection.HaokeStability
+import io.github.gcbond.openhc.connection.HaokeFlow
 
 import io.github.gcbond.openhc.core.common.MalformedMessageException
 import io.github.gcbond.openhc.core.session.SessionAction
@@ -375,6 +376,7 @@ class UsbSocketRunner(
     }
 
     private fun waitMillis(): Long {
+        if (!inboundFrames.isEmpty()) return 0L
         val sessionDue = session.nextTickAtMillis
         val stackDue = stack.nextTimeoutMillis()
         val due = listOfNotNull(sessionDue, stackDue).minOrNull() ?: return options.idlePollMillis
@@ -494,10 +496,9 @@ class UsbSocketRunner(
         for (resource in tcpResources) {
             val connection = stack.connectionByTuple(resource.tuple) ?: continue
             while (true) {
-                val count = connection.read(buffer)
-                if (count <= 0) break
-                // 只有真的读满整块时才复制：短读直接用 copyOf(count)，和以前行为一致。
-                val data = if (count == buffer.size) buffer.copyOf() else buffer.copyOf(count)
+                val data = connection.takeChunk(buffer)
+                HaokeFlow.recordFlow(connection, data, nowMillis)
+                if (data == null) break
                 execute(session.onData(resource.id, data, 0, data.size, nowMillis))
             }
         }

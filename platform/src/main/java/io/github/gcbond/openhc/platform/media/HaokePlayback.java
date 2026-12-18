@@ -19,6 +19,19 @@ public final class HaokePlayback {
     private static final int SETTLE_MS = 450;
     public static boolean legacyDisplay() { return ENABLED; }
 
+    // AC822X mixes 2048 frames at 44.1 kHz per period. Its 92.9 ms minimum
+    // leaves little scheduling margin for the 48 kHz stereo music track.
+    public static int musicBuffer(AudioUsage usage, int rate, int frameBytes, int requested) {
+        return MusicPolicy.capacity(ENABLED, usage, rate, frameBytes, requested);
+    }
+
+    static final class MusicPolicy {
+        static int capacity(boolean enabled, AudioUsage usage, int rate, int frameBytes, int requested) {
+            if (!enabled || usage != AudioUsage.MEDIA || rate != 48000 || frameBytes != 4) return requested;
+            return Math.max(requested, 216 * 48 * 4);
+        }
+    }
+
     // 只保留当前音频会话的通话标志。来电、语音轨可分别结束，普通媒体暂停不算通话。
     private static WeakReference<Object> callOwner = new WeakReference<Object>(null);
     private static int callBits;
@@ -35,6 +48,14 @@ public final class HaokePlayback {
         int before = callBits;
         callBits = on ? callBits | mask : callBits & ~mask;
         if (before != 0 && callBits == 0) endedAt = SystemClock.elapsedRealtime();
+    }
+
+    /** Only let the stock radio's seek notifications control a focused projection. */
+    public static synchronized boolean allowWheel(Activity activity) {
+        View view = current.get();
+        return ENABLED && foreground.get() == activity && !activity.isFinishing() &&
+                activity.hasWindowFocus() && view != null && view.getContext() == activity &&
+                view.getWindowToken() != null && view.isShown() && (callOwner.get() == null || callBits == 0);
     }
 
     public static synchronized boolean takeRecentCall(Object owner) {

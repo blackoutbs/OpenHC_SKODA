@@ -206,6 +206,14 @@ class TcpConnection(
         return written
     }
 
+    /** 单块时直接转交所有权；合并多块或需要分片时沿用原来的读取上限。 */
+    fun takeChunk(scratch: ByteArray): ByteArray? {
+        if (inbound.isEmpty()) return null
+        if (inbound.size == 1 && inbound[0].size <= scratch.size) return inbound.removeAt(0)
+        val n = read(scratch)
+        return if (n > 0) scratch.copyOf(n) else null
+    }
+
     /** 还有多少已收到但没被上层取走的字节（接收缓冲 + 已交付队列）。 */
     fun availableToRead(): Int = Seq.minus(receiveBuffer.rcvNxt, receiveBuffer.delivered)
 
@@ -333,6 +341,15 @@ class TcpConnection(
     private fun onEstablished(
         header: TcpHeader, segment: ByteArray, payloadOffset: Int, payloadLength: Int, now: Long,
     ): Boolean {
+        // RFC 9293 §3.8.4. A peer may probe an idle connection with an empty
+        // ACK one byte before RCV.NXT. Reply without treating it as new data
+        // or accepting a stale send-window update. Normal ACKs stay silent.
+        if (payloadLength == 0 && state == TcpState.ESTABLISHED &&
+            header.flags == TcpHeader.FLAG_ACK && header.seq == receiveBuffer.rcvNxt - 1
+        ) {
+            emitAck()
+            return true
+        }
         if (header.ackFlag) handleAck(header, now)
 
         // 先收数据，再处理 FIN（FIN 之前的数据不能丢）。
@@ -351,8 +368,16 @@ class TcpConnection(
     private fun handleData(
         header: TcpHeader, segment: ByteArray, payloadOffset: Int, payloadLength: Int, now: Long,
     ) {
-        val advanced = receiveBuffer.receive(header.seq, segment, payloadOffset, payloadLength)
-        if (advanced > 0) deliverToApp()
+        // 常见的顺序数据只复制一次。存在待补缺口时必须经过原有重组逻辑。
+        if (header.seq == receiveBuffer.delivered && payloadLength <= options.receiveBufferBytes &&
+            receiveBuffer.bufferedBytes() == 0
+        ) {
+            inbound.add(segment.copyOfRange(payloadOffset, payloadOffset + payloadLength))
+            receiveBuffer.reset(header.seq + payloadLength)
+        } else {
+            val advanced = receiveBuffer.receive(header.seq, segment, payloadOffset, payloadLength)
+            if (advanced > 0) deliverToApp()
+        }
         // 无论有没有新数据都要回 ACK：乱序段要让对方知道我们期望的序号，重复段也要回应。
         emitAck()
     }

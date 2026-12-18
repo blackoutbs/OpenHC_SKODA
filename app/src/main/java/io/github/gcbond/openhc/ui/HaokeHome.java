@@ -91,6 +91,7 @@ public final class HaokeHome {
                 }
             });
         }
+        button(row, "方向盘学习", false, io.github.gcbond.openhc.connection.HaokeWheel.learnButton());
         body.addView(row, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout options = new LinearLayout(c);
         options.setGravity(Gravity.CENTER);

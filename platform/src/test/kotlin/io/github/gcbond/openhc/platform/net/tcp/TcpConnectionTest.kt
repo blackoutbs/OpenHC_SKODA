@@ -15,6 +15,63 @@ import kotlin.test.assertTrue
  */
 class TcpConnectionTest {
 
+    @Test
+    fun keepAliveProbeGetsOneAckWithoutConsumingSequenceNumbers() {
+        for (isn in listOf(5000, -1, Int.MAX_VALUE)) {
+            val c = established(peerSeq = isn)
+            val (probe, length) = segment(isn, 1001, TcpHeader.FLAG_ACK)
+            repeat(4) {
+                assertTrue(c.onSegment(probe, 0, length, 120000L + 5000L * it))
+                val ack = single(c)
+                assertEquals(TcpHeader.FLAG_ACK, ack.flags)
+                assertEquals(isn + 1, ack.ack)
+                assertEquals(1001, ack.seq)
+                assertTrue(c.takeInbound().isEmpty())
+            }
+            val (normal, size) = segment(isn + 1, 1001, TcpHeader.FLAG_ACK)
+            c.onSegment(normal, 0, size, 141000)
+            assertTrue(c.takeOutgoing().isEmpty(), "ordinary ACK must not cause an ACK loop")
+            val (data, n) = segment(isn + 1, 1001, TcpHeader.FLAG_ACK, byteArrayOf(12))
+            c.onSegment(data, 0, n, 142000)
+            assertEquals(isn + 2, single(c).ack)
+            assertEquals(12, c.takeInbound().single().single().toInt())
+        }
+    }
+    @Test
+    fun chunkOwnershipAndWrap() {
+        val c = established(peerSeq = -3)
+        val scratch = ByteArray(5)
+        val (seg, n) = segment(-2, 1001, TcpHeader.FLAG_ACK, byteArrayOf(1,2,3,4))
+        c.onSegment(seg, 0, n, 11)
+        assertEquals(2, single(c).ack)
+        c.onSegment(seg, 0, n, 12)
+        assertEquals(2, single(c).ack)
+        seg.fill(0)
+        val data = c.takeChunk(scratch)!!
+        scratch.fill(7)
+        assertTrue(data.contentEquals(byteArrayOf(1,2,3,4)))
+        assertTrue(c.takeChunk(scratch) == null)
+    }
+
+    @Test
+    fun chunkGapAndPartialRead() {
+        val c = established()
+        fun push(seq: Int, payload: ByteArray, ack: Int) {
+            val (seg, n) = segment(seq, 1001, TcpHeader.FLAG_ACK, payload)
+            c.onSegment(seg, 0, n, 11)
+            assertEquals(ack, single(c).ack)
+        }
+        val scratch = ByteArray(3)
+        push(5001, ByteArray(8193), 5001)
+        push(5003, byteArrayOf(3,4), 5001)
+        assertTrue(c.takeChunk(scratch) == null)
+        push(5001, byteArrayOf(1,2), 5005)
+        assertTrue(c.takeChunk(scratch)!!.contentEquals(byteArrayOf(1,2,3)))
+        push(5005, byteArrayOf(5,6), 5007)
+        assertTrue(c.takeChunk(scratch)!!.contentEquals(byteArrayOf(4,5,6)))
+        assertTrue(c.takeChunk(scratch) == null)
+    }
+
     private val localIp = 0xC0A84296.toInt() // 192.168.66.150
     private val remoteIp = 0xC0A84201.toInt() // 192.168.66.1
     private val localPort = 8000

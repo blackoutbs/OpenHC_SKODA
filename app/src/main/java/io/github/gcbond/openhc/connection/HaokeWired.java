@@ -28,7 +28,7 @@ public final class HaokeWired {
     }
 
     public static boolean preferTcp(Context context) {
-        return HaokeBluetooth.supported() && prefs(context).getBoolean(TCP, true);
+        return HaokeBluetooth.supported() && prefs(context).getBoolean(TCP, false);
     }
 
     public static void setPreferTcp(Context context, boolean enabled) {

@@ -258,6 +258,31 @@ class ReceiveBufferTest {
     }
 
     @Test
+    fun retransmissionMayOverlapQueuedTailInFullWindow() {
+        for (base in listOf(0, -4, Int.MAX_VALUE - 3)) {
+            val buffer = ReceiveBuffer(16)
+            buffer.reset(base)
+            val bytes = ByteArray(16) { it.toByte() }
+            assertEquals(0, buffer.receive(base + 4, bytes, 4, 12))
+            // A retransmission combines the missing prefix with already queued bytes.
+            assertEquals(16, buffer.receive(base, bytes, 0, 8))
+            val output = ByteArray(16)
+            assertEquals(16, buffer.drain(output, 0, 16))
+            assertTrue(output.contentEquals(bytes))
+            assertEquals(base + 16, buffer.rcvNxt)
+        }
+    }
+
+    @Test
+    fun farAheadSegmentsCannotOccupySpaceNeededToFillAGap() {
+        val buffer = ReceiveBuffer(16)
+        buffer.reset(0)
+        buffer.receive(16,ByteArray(16),0,16)
+        assertEquals(0,buffer.bufferedBytes())
+        assertTrue(buffer.overflowed)
+        assertEquals(16,buffer.receive(0,ByteArray(16),0,16))
+    }
+    @Test
     fun `输出缓冲不足时剩余留在原地`() {
         val buffer = ReceiveBuffer(1024)
         buffer.reset(0)

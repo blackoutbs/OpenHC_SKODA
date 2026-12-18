@@ -86,8 +86,10 @@ class ReceiveBuffer(
         val fresh = length - skip
         val freshSeq = seq + skip
 
-        // 缓存不够就先丢掉这一段，让对端重传（比让缓冲无限增长安全）。
-        if (bufferedBytes() + fresh > capacity) {
+        // 按序号限制接收窗口，给乱序空洞留出空间。重传段可能与缓存尾部重叠，
+        // 直接累加长度会重复计数，甚至永远无法补齐队首缺口。
+        val start = Seq.minus(freshSeq, delivered)
+        if (start < 0 || start > capacity - fresh) {
             overflowed = true
             return 0
         }

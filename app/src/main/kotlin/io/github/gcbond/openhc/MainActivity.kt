@@ -769,6 +769,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         HaokePlayback.resumed(this)
+        io.github.gcbond.openhc.connection.HaokeWheel.attachWheel(this)
         // 从桌面回来：中转端仍在持续推流，直接重新进投屏页重连 relay 拿画面，不重启中转端连接。
         if (relayPaused) {
             relayPaused = false
@@ -797,6 +798,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        io.github.gcbond.openhc.connection.HaokeWheel.detachWheel(this)
         HaokePlayback.paused(this)
         io.github.gcbond.openhc.connection.CarHome.detach(this)
         super.onPause()

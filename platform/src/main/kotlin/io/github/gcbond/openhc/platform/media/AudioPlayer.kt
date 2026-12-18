@@ -282,7 +282,9 @@ class AudioPlayer(
             fatal("系统不支持 ${sampleRate}Hz/$channels 声道的 16 位 PCM（getMinBufferSize=$minimum）")
             return null
         }
-        val requested = tuning.trackBytes(sampleRate, frameBytes, minimum)
+        val requested = HaokePlayback.musicBuffer(
+            usage, sampleRate, frameBytes, tuning.trackBytes(sampleRate, frameBytes, minimum),
+        )
         val built = try {
             PcmTrack.build(usage, tuning.streamFor(usage), sampleRate, mask, requested, tuning.lowLatency)
         } catch (e: Exception) {
