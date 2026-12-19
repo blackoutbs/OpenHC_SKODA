@@ -9,6 +9,7 @@ import android.view.KeyEvent;
 import android.widget.Toast;
 import io.github.gcbond.openhc.input.MediaKeys;
 import io.github.gcbond.openhc.platform.bluetooth.HaokeBluetooth;
+import io.github.gcbond.openhc.platform.compat.DiagLog;
 import io.github.gcbond.openhc.platform.media.HaokePlayback;
 import kotlin.Unit;
 import kotlin.jvm.functions.Function0;
@@ -37,13 +38,16 @@ public final class HaokeWheel extends BroadcastReceiver {
         try {
             a.registerReceiver(receiver, new IntentFilter(ACTION));
             active = receiver;
-            Log.i(TAG, "listening previous=" + receiver.previous + " next=" + receiver.next);
-        } catch (RuntimeException ex) { Log.w(TAG, "receiver unavailable", ex); }
+            DiagLog.INSTANCE.i(TAG, "开始监听，上一首=" + receiver.previous + " 下一首=" + receiver.next);
+        } catch (RuntimeException ex) {
+            DiagLog.INSTANCE.i(TAG, "监听失败 " + ex.getClass().getSimpleName());
+        }
     }
     public static void detachWheel(Activity a) {
         HaokeWheel receiver = active;
         if (receiver == null || receiver.host != a) return;
         active = null;
+        DiagLog.INSTANCE.i(TAG, "暂停监听");
         if (receiver.dialog != null) receiver.dialog.dismiss();
         try { a.unregisterReceiver(receiver); } catch (IllegalArgumentException ignored) {}
     }
@@ -99,6 +103,10 @@ public final class HaokeWheel extends BroadcastReceiver {
         return frame == prev ? KeyEvent.KEYCODE_MEDIA_PREVIOUS :
                frame == following ? KeyEvent.KEYCODE_MEDIA_NEXT : 0;
     }
+    static boolean duplicate(int key, int priorKey, long elapsed) {
+        return key == priorKey && elapsed >= 0 && elapsed < 420;
+    }
+    private int lastKey;
     @Override public void onReceive(Context c, Intent intent) {
         if (active != this || !ACTION.equals(intent.getAction())) return;
         int frame;
@@ -124,12 +132,23 @@ public final class HaokeWheel extends BroadcastReceiver {
             return;
         }
         int key = map(frame, previous, next);
-        if (key == 0 || now - last < 420 || !HaokePlayback.allowWheel(host)) return;
-        last = now;
+        if (key == 0) {
+            if (frame == PREV || frame == NEXT) DiagLog.INSTANCE.i(TAG, "收到搜台信号 " + code + "，未映射");
+            return;
+        }
+        String reason = duplicate(key, lastKey, now - last) ? "重复" : HaokePlayback.wheelBlock(host);
+        if (reason != null) {
+            DiagLog.INSTANCE.i(TAG, "收到 " + frame + "，未转发 " + key + "，原因 " + reason);
+            return;
+        }
         MediaKeys keys = MediaKeys.INSTANCE;
         if (keys.onWindowKey(new KeyEvent(now,now,KeyEvent.ACTION_DOWN,key,0))) {
-            keys.onWindowKey(new KeyEvent(now,SystemClock.uptimeMillis(),KeyEvent.ACTION_UP,key,0));
-            Log.i(TAG,"forwarded " + code + " -> " + key);
+            boolean up = keys.onWindowKey(new KeyEvent(now,SystemClock.uptimeMillis(),KeyEvent.ACTION_UP,key,0));
+            last = now;
+            lastKey = key;
+            DiagLog.INSTANCE.i(TAG, "收到 " + frame + "，已交媒体键处理 " + key + "，抬起=" + up);
+        } else {
+            DiagLog.INSTANCE.i(TAG, "收到 " + frame + "，媒体键处理未接受 " + key);
         }
     }
 }

@@ -41,10 +41,8 @@ public final class HaokeBluetooth {
         }
     }
 
-    // AC822X, Android 4.2.2: WindowManager reports a permanent [0,0][1024,53]
-    // StatusBar even in immersive mode. The normal app window already reserves it.
-    public static int fixedStatusBarPx() { return supported() ? 53 : 0; }
-    public static boolean useImmersive() { return fixedStatusBarPx() == 0; }
+    // The normal window reserves 53 px. FLAG_FULLSCREEN gives projection all 600 px.
+    public static int fixedStatusBarPx(boolean fullScreen) { return !fullScreen && supported() ? 53 : 0; }
 
     static int classify(int enabled, int connected) {
         if (enabled == 0) return OFF;

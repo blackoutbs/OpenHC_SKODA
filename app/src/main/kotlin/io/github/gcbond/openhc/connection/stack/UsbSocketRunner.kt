@@ -1,6 +1,8 @@
 package io.github.gcbond.openhc.connection.stack
 
 import io.github.gcbond.openhc.connection.HaokeStability
+import io.github.gcbond.openhc.core.session.ReceiverSession
+import io.github.gcbond.openhc.platform.media.HaokePlayback
 import io.github.gcbond.openhc.connection.HaokeFlow
 
 import io.github.gcbond.openhc.core.common.MalformedMessageException
@@ -438,6 +440,11 @@ class UsbSocketRunner(
         stack.onTick(nowMillis)
         checkPendingConnects(nowMillis)
         drainStack(nowMillis)
+        if (session is ReceiverSession && !session.isEnded) {
+            HaokePlayback.videoRecoveryOwner(session.videoFrames)?.let {
+                execute(session.resumeVideoAfterCall(it))
+            }
+        }
     }
 
     /** 把协议栈攒下的输出全部送出去，并把收到的数据交给会话。 */

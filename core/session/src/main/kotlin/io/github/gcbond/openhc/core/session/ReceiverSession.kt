@@ -205,6 +205,14 @@ class ReceiverSession internal constructor(
     /** 已经交给视频回调的帧数。 */
     val videoFrames: Long get() = framesDelivered
 
+    /** Check the listener identity to avoid reviving a different session after replugging. */
+    fun resumeVideoAfterCall(owner: Any): List<SessionOutput> {
+        if (ended || !hisightActive() || !playAccepted || framesDelivered == 0L ||
+            video?.state != State.OPEN || hisightControl?.state != State.OPEN ||
+            (layers as? ProductionLayers)?.ownsAudio(owner) != true) return emptyList()
+        return session { out -> handleHiSight(checkNotNull(hisight).resumeAfterCall(), out) }
+    }
+
     override fun start(nowMillis: Long): List<SessionOutput> {
         check(!started) { "start 只能调用一次" }
         started = true

@@ -27,9 +27,10 @@ import java.nio.ByteBuffer
 class AudioPlayer(
     val format: Format,
     private val listener: Listener = Listener { },
-    val tuning: AudioTuning = AudioTuning(),
+    tuning: AudioTuning = AudioTuning(),
     val usage: AudioUsage = AudioUsage.MEDIA,
 ) : Closeable {
+    val tuning: AudioTuning = HaokePlayback.forUsage(usage, tuning)
 
     enum class Encoding { PCM_16, AAC }
 
@@ -118,13 +119,13 @@ class AudioPlayer(
     }
 
     private val queue = AudioJitterQueue(
-        startFrames = tuning.startFrames(format.sampleRate),
-        targetFrames = tuning.targetFrames(format.sampleRate),
-        maxFrames = tuning.maxFrames(format.sampleRate),
-        trimHoldMillis = tuning.trimHoldMillis.toLong(),
-        trimSpacingMillis = tuning.trimSpacingMillis.toLong(),
-        trimStepFrames = tuning.trimStepFrames(format.sampleRate),
-        startWindowMillis = tuning.startWindowMillis.toLong(),
+        startFrames = this.tuning.startFrames(format.sampleRate),
+        targetFrames = this.tuning.targetFrames(format.sampleRate),
+        maxFrames = this.tuning.maxFrames(format.sampleRate),
+        trimHoldMillis = this.tuning.trimHoldMillis.toLong(),
+        trimSpacingMillis = this.tuning.trimSpacingMillis.toLong(),
+        trimStepFrames = this.tuning.trimStepFrames(format.sampleRate),
+        startWindowMillis = this.tuning.startWindowMillis.toLong(),
     )
 
     @Volatile
@@ -327,6 +328,7 @@ class AudioPlayer(
         val t = track ?: return
         if (!started) return
         val head = t.playbackHeadPosition.toLong() and UINT32
+        HaokePlayback.musicHead(listener, usage, head.toInt(), playing, requestedVolume)
         // AudioTimestamp / getTimestamp 是 API 19 才有；4.1 上拿不到，硬件那一段记为未知。
         val stamp = if (playing) io.github.gcbond.openhc.platform.compat.PlatformCompat.timestamp(t) else null
         latency = AudioLatency.estimate(

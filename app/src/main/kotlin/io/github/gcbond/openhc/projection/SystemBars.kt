@@ -7,6 +7,7 @@ import android.view.WindowManager
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import io.github.gcbond.openhc.platform.media.HaokePlayback
 
 /**
  * 投屏时的沉浸式全屏：状态栏和底部导航栏都藏起来，内容铺到整块屏幕。
@@ -22,6 +23,7 @@ internal object SystemBars {
      * [fullScreen] 为 false 时只藏状态栏、保留底部导航栏，内容不画到导航栏下面（画面让出它的位置）。
      */
     fun hide(window: Window, view: View, fullScreen: Boolean = true) {
+        if (HaokePlayback.hideProjectionBar(window, fullScreen)) return
         if (!fullScreen) {
             WindowCompat.setDecorFitsSystemWindows(window, true)
             WindowCompat.getInsetsController(window, view).apply {
@@ -47,6 +49,7 @@ internal object SystemBars {
     }
 
     fun show(window: Window, view: View) {
+        if (HaokePlayback.showProjectionBar(window)) return
         WindowCompat.getInsetsController(window, view).show(BARS)
         WindowCompat.setDecorFitsSystemWindows(window, true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {

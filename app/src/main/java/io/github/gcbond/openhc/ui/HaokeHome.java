@@ -115,15 +115,8 @@ public final class HaokeHome {
         });
         options.addView(usbAuto, new LinearLayout.LayoutParams(0, -2, 1f));
         options.addView(calls, new LinearLayout.LayoutParams(0, -2, 1f));
-        final CheckBox keepAlive = option(c, "TCP 保活", HaokeWired.preferTcp(c));
-        keepAlive.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                HaokeWired.setPreferTcp(c, keepAlive.isChecked());
-                Toast.makeText(c, keepAlive.isChecked() ? "下次插线优先使用 TCP 保活" :
-                        "下次插线恢复原来的保活协商方式", Toast.LENGTH_SHORT).show();
-            }
-        });
-        options.addView(keepAlive, new LinearLayout.LayoutParams(0, -2, 1f));
+        options.addView(label(c, "保活自动协商", 14, Palette.INSTANCE.getMuted()),
+                new LinearLayout.LayoutParams(0, -2, 1f));
         body.addView(options, new LinearLayout.LayoutParams(-1, -2));
         status.addOnAttachStateChangeListener(new Watch(status));
         return WidgetsKt.cardBox(c, body, fill);

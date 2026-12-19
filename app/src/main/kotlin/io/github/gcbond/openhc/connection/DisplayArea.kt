@@ -23,7 +23,7 @@ internal object DisplayArea {
     fun screenFor(context: Context, fullScreen: Boolean): ScreenSpec {
         val screen = DeviceInfo.screen(context)
         // 本车没有底部导航栏。非沉浸窗口已在状态栏下方，仅需同步手机的编码尺寸。
-        val top = io.github.gcbond.openhc.platform.bluetooth.HaokeBluetooth.fixedStatusBarPx()
+        val top = io.github.gcbond.openhc.platform.bluetooth.HaokeBluetooth.fixedStatusBarPx(fullScreen)
         if (top > 0) return screen.copy(height = (screen.height - top).coerceAtLeast(2) and 1.inv())
         if (fullScreen) return screen
         val bar = navigationBarHeight(context)

@@ -64,6 +64,7 @@ class HiSightReceiver(
     private val decoder = ControlFrameDecoder()
     private val capabilities = Capabilities(config)
     private val pending = HashMap<Int, String>()
+    private var recoveryCseq: Int? = null
     private val carryOver = ArrayList<HiSightOutput>()
     private var started = false
     private var cryptoReady = false
@@ -260,7 +261,22 @@ class HiSightReceiver(
         }
     }
 
+    /** Retry only PLAY on an already negotiated stream. Rejection must not end the audio session. */
+    fun resumeAfterCall(): List<HiSightOutput> = synchronized(controlLock) {
+        if (ended || failed || controlEof || !cryptoReady || !videoConnected ||
+            !playRequested || pending.containsValue(PLAY) || recoveryCseq != null) return@synchronized emptyList()
+        val seq = nextCseq()
+        val play = sendControl(RtspTemplates.play(seq))
+        recoveryCseq = seq
+        listOf(play, HiSightOutput.Note("视频停收，已请求一次 PLAY"))
+    }
+
     private fun handleResponse(message: RtspMessage, out: MutableList<HiSightOutput>) {
+        if (recoveryCseq == message.cseq) {
+            recoveryCseq = null
+            out += HiSightOutput.Note(if (message.firstLine == "RTSP/1.0 200 OK") "手机接受恢复视频请求" else "手机未接受恢复视频请求")
+            return
+        }
         if (message.firstLine != "RTSP/1.0 200 OK" || message.body.isNotEmpty()) {
             throw MalformedMessageException("手机应答不是空正文的 200")
         }

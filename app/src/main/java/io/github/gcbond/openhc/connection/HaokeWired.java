@@ -2,6 +2,10 @@ package io.github.gcbond.openhc.connection;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.wifi.WifiInfo;
+import android.net.wifi.WifiManager;
+import android.net.wifi.SupplicantState;
+import io.github.gcbond.openhc.platform.compat.DiagLog;
 import android.os.SystemClock;
 import android.util.Log;
 import io.github.gcbond.openhc.core.hisight.HiSightEndReason;
@@ -16,7 +20,6 @@ import io.github.gcbond.openhc.settings.AppSettings;
 public final class HaokeWired {
     private HaokeWired() {}
     private static final String CALLS = "haoke_prefer_usb_calls";
-    private static final String TCP = "haoke_tcp_keepalive";
     private static long lastRecovery = -1;
 
     private static SharedPreferences prefs(Context context) {
@@ -27,12 +30,20 @@ public final class HaokeWired {
         return HaokeBluetooth.supported() && prefs(context).getBoolean(CALLS, true);
     }
 
-    public static boolean preferTcp(Context context) {
-        return HaokeBluetooth.supported() && prefs(context).getBoolean(TCP, false);
-    }
-
-    public static void setPreferTcp(Context context, boolean enabled) {
-        prefs(context).edit().putBoolean(TCP, enabled).apply();
+    /** Observe association only. Never start a scan, change routes or log network identifiers. */
+    public static void wiredStart(Context context) {
+        if (!HaokeBluetooth.supported()) return;
+        HaokePlayback.resetVideoWatch();
+        String wifi = "未知";
+        try {
+            WifiManager mgr = (WifiManager) context.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (mgr != null) {
+                WifiInfo info = mgr.getConnectionInfo();
+                wifi = !mgr.isWifiEnabled() ? "关闭" :
+                        info != null && info.getSupplicantState() == SupplicantState.COMPLETED ? "已关联" : "未关联";
+            }
+        } catch (RuntimeException ignored) {}
+        DiagLog.INSTANCE.i("OpenHC-Stability", "有线启动，保活自动协商，Wi-Fi=" + wifi);
     }
 
     public static void setPreferCalls(Context context, boolean enabled) {

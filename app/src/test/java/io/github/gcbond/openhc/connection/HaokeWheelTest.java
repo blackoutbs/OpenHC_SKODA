@@ -4,6 +4,12 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class HaokeWheelTest {
+    @Test public void duplicateFilterDoesNotSwallowAChangeOfDirection() {
+        assertEquals(true, HaokeWheel.duplicate(87,87,419));
+        assertEquals(false, HaokeWheel.duplicate(87,87,420));
+        assertEquals(false, HaokeWheel.duplicate(88,87,100));
+        assertEquals(false, HaokeWheel.duplicate(87,88,100));
+    }
     @Test public void skodaRadioSeekStartIsOneTrackChange() {
         byte[] next = {-1,102,6,1,0,6,2,0,0,-15};
         byte[] prev = {-1,102,6,1,0,6,4,0,0,-17};

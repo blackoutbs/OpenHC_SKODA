@@ -118,6 +118,7 @@ internal interface DmsdpLayer {
 }
 
 internal interface HiSightLayer {
+    fun resumeAfterCall(): List<HiSightOutput> = emptyList()
     fun start(): List<HiSightOutput>
     fun feedControl(data: ByteArray, offset: Int, length: Int, wallClockMillis: Long): List<HiSightOutput>
     fun onControlClosed(): List<HiSightOutput>
@@ -137,6 +138,8 @@ internal class ProductionLayers(
     private val audio: AudioStreamListener = AudioStreamListener.NONE,
     private val mic: MicStreamListener = MicStreamListener.NONE,
 ) : Layers {
+    fun ownsAudio(owner: Any) = audio === owner
+
     override fun nearby(): NearbyLayer = NearbyAdapter(
         NearbySession(config.identity.host, config.identity.nearbyKeys, config.bluetoothAddress, config.random),
     )
@@ -187,6 +190,7 @@ internal class ProductionLayers(
                 receiver.feedControl(data, offset, length, wallClockMillis)
             override fun onControlClosed() = receiver.onControlClosed()
             override fun onVideoConnected() = receiver.onVideoConnected()
+            override fun resumeAfterCall() = receiver.resumeAfterCall()
             override fun onRemoteControlConnected() = receiver.onRemoteControlConnected()
             override fun feedVideo(data: ByteArray, offset: Int, length: Int) = receiver.feedVideo(data, offset, length)
             override fun onVideoClosed() = receiver.onVideoClosed()

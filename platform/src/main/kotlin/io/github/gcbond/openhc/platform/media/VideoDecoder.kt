@@ -867,7 +867,7 @@ class VideoDecoder @JvmOverloads constructor(
 
     private fun releaseNow(index: Int, render: Boolean) {
         try {
-            outputCodec?.releaseOutputBuffer(index, render)
+            outputCodec?.let { HaokePlayback.releaseVideo(it, index, render) }
         } catch (e: IllegalStateException) {
             // 解码器刚被别的线程释放。
         }

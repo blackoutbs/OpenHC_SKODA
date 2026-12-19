@@ -86,6 +86,26 @@ class HiSightReceiverTest {
     }
 
     @Test
+    fun afterCallPlayDoesNotRestartNegotiationOrEndOnRejection() {
+        val phone = Phone()
+        val s = session()
+        assertTrue(s.resumeAfterCall().isEmpty())
+        negotiate(s, phone, "RTP/AVP/TCP;unicast;server_port=5000;remotectl_port=5001")
+        s.onVideoConnected()
+        phone.read(s.onRemoteControlConnected())
+        assertTrue(s.resumeAfterCall().isEmpty())
+        s.feed(phone.frame("RTSP/1.0 200 OK\r\nCSeq: 4\r\n\r\n"))
+        assertEquals(listOf("PLAY * RTSP/1.0#5"), phone.read(s.resumeAfterCall()))
+        assertTrue(s.resumeAfterCall().isEmpty())
+        val rejection = s.feed(phone.frame("RTSP/1.0 455 Method Not Valid in This State\r\nCSeq: 5\r\n\r\n"))
+        assertTrue(rejection.single() is HiSightOutput.Note)
+        assertEquals(listOf("PLAY * RTSP/1.0#6"), phone.read(s.resumeAfterCall()))
+        assertTrue(s.feed(phone.frame("RTSP/1.0 200 OK\r\nCSeq: 6\r\n\r\n")).single() is HiSightOutput.Note)
+        s.onVideoClosed()
+        assertTrue(s.resumeAfterCall().isEmpty())
+    }
+
+    @Test
     fun withoutRemotePortPlayFollowsVideo() {
         val phone = Phone()
         val s = session()

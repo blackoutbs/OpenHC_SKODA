@@ -361,7 +361,7 @@ internal class AudioOutput(
         val key = StreamKey(info.dataSessionId, packet.lane, packet.route)
         streams[key]?.let { existing ->
             if (existing.player.format.encoding == encodingOf(packet.codec) &&
-                !HaokeStability.replaceStream(existing)) return existing
+                !HaokeStability.replaceStream(this, existing)) return existing
             streams.remove(key)
             stale += existing
         }

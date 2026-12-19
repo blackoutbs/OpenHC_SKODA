@@ -383,6 +383,8 @@ class ConnectionController(context: Context) {
         val audio = AudioPreferences(app).toSettings()
         val micGranted = MicPermission.granted(app)
         val mic = AudioPreferences(app).micSettings(micGranted)
+        // Ignore the old haoke_tcp_keepalive preference even on an in-place upgrade.
+        HaokeWired.wiredStart(app)
         val config = try {
             ReceiverConfig(
                 identity = identity,
@@ -397,7 +399,6 @@ class ConnectionController(context: Context) {
                 audio = audio,
                 mic = mic,
                 preferWiredCalls = HaokeWired.preferCalls(app),
-                preferTcpKeepAlive = HaokeWired.preferTcp(app),
             )
         } catch (e: IllegalArgumentException) {
             return block(Notice.StartFailed("配置不合法：${e.message}"))

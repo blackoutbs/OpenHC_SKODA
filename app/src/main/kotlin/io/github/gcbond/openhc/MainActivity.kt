@@ -710,7 +710,7 @@ class MainActivity : Activity() {
         val view = projectionView ?: ProjectionView(this).also { projectionView = it }
         (view.parent as? ViewGroup)?.let { HaokePlayback.prepareFrame(it, view) }
         view.fullScreen = io.github.gcbond.openhc.connection.DisplayArea.activeFullScreen
-        view.immersive = io.github.gcbond.openhc.platform.bluetooth.HaokeBluetooth.useImmersive()
+        view.immersive = true
         view.setVideoSize(state.videoWidth, state.videoHeight)
         view.onInput = { input: HiSightInput ->
             if (projectionWireless) wireless.sendInput(input) else controller.sendInput(input)

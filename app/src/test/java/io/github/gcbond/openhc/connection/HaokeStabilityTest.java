@@ -8,6 +8,22 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class HaokeStabilityTest {
+    @Test public void longestUsbGapIncludesWindowBoundaryButExcludesStartup() {
+        HaokeStability.Link link = new HaokeStability.Link();
+        link.block(50000);
+        assertEquals(-1, link.gapEnd);
+        link.block(50300);
+        link.block(50310);
+        assertEquals(300, link.longestGap);
+        assertEquals(50300, link.gapEnd);
+        link.resetWindow();
+        assertEquals(-1, link.gapEnd);
+        link.block(50500);
+        assertEquals(190, link.longestGap);
+        assertEquals(50500, link.gapEnd);
+        assertEquals(1, link.blocks);
+    }
+
     @Test public void failedStreamOnlyReplacedOnceAndOtherStreamsContinue() {
         HaokeStability.Failures failures = new HaokeStability.Failures();
         Object media = new Object(), navigation = new Object();
