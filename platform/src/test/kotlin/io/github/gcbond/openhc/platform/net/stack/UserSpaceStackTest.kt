@@ -165,6 +165,89 @@ class UserSpaceStackTest {
 
     // ---------------------------------------------------------------- 数据收发
 
+    @Test
+    fun silentVideoProbePreservesSequenceAndAcceptsNextPayload() {
+        val stack = newStack()
+        val c = established(stack)
+        val first = tcpPacket(50000, 8000, 1001, 1001, TcpHeader.FLAG_ACK, byteArrayOf(7))
+        stack.onIpv4Packet(first,0,first.size,20)
+        val ack = parse(stack.takeOutboundPackets().single()).header
+        c.sendVideoProbe()
+        stack.onTick(20020)
+        val probe = stack.takeOutboundPackets().single()
+        assertChecksumsValid(probe)
+        val header = parse(probe).header
+        assertTrue(parse(probe).payload.isEmpty())
+        assertEquals(TcpHeader.FLAG_ACK,header.flags)
+        assertEquals(ack.seq - 1,header.seq)
+        assertEquals(ack.ack,header.ack)
+        val reply = tcpPacket(50000,8000,1002,ack.seq,TcpHeader.FLAG_ACK)
+        stack.onIpv4Packet(reply,0,reply.size,20030)
+        assertTrue(stack.takeOutboundPackets().isEmpty())
+        val second = tcpPacket(50000,8000,1002,ack.seq,TcpHeader.FLAG_ACK,byteArrayOf(8))
+        stack.onIpv4Packet(second,0,second.size,20040)
+        val normal = parse(stack.takeOutboundPackets().single()).header
+        assertEquals(ack.seq,normal.seq)
+        assertEquals(1003,normal.ack)
+        val bytes = ByteArray(2)
+        assertEquals(2,c.read(bytes))
+        assertTrue(bytes.contentEquals(byteArrayOf(7,8)))
+    }
+
+    @Test
+    fun validOnesComplementZeroUnblocksThreeQueuedSegments() {
+        val stack = newStack()
+        val c = established(stack)
+        // 347: 4380 bytes waiting after a missing segment. Both encodings
+        // of one's-complement zero give a valid all-ones sum including the header.
+        val data = ByteArray(1460)
+        val first = tcpPacket(50000, 8000, 1001, 1001, TcpHeader.FLAG_ACK, data)
+        val fix = first.u16be(36)
+        first.putU16be(40, fix)
+        data.putU16be(0, fix)
+        assertEquals(0, InternetChecksum.transport(first, 0))
+        first.putU16be(36, 0xffff)
+        val pseudoSum = InternetChecksum.sum(first, 12, 8) + 6 + (first.size - 20)
+        assertEquals(0xffff, InternetChecksum.fold(InternetChecksum.sum(first, 20, first.size-20, pseudoSum)))
+        for (i in 1..3) {
+            val tail = tcpPacket(50000, 8000, 1001 + i*1460, 1001, TcpHeader.FLAG_ACK, ByteArray(1460){ i.toByte() })
+            stack.onIpv4Packet(tail, 0, tail.size, 20L + i)
+            assertEquals(1001, parse(stack.takeOutboundPackets().single()).header.ack)
+        }
+        assertEquals(4380, c.bufferedForWindow())
+        c.repeatGapAck()
+        stack.onTick(300)
+        val reminder = stack.takeOutboundPackets().single()
+        assertChecksumsValid(reminder)
+        assertEquals(1001, parse(reminder).header.ack)
+        assertEquals(4380, c.bufferedForWindow())
+        val bad = first.copyOf().also { it[100] = 1 }
+        stack.onIpv4Packet(bad, 0, bad.size, 310)
+        assertTrue(stack.takeOutboundPackets().isEmpty())
+        assertEquals(4380, c.bufferedForWindow())
+        stack.onIpv4Packet(first, 0, first.size, 320)
+        assertEquals(0, c.bufferedForWindow())
+        assertEquals(6841, parse(stack.takeOutboundPackets().single()).header.ack)
+        val output = ByteArray(5840)
+        assertEquals(output.size, c.read(output))
+        assertTrue(output.contentEquals(data + ByteArray(4380) { (1 + it/1460).toByte() }))
+        c.repeatGapAck()
+        stack.onTick(1000)
+        assertTrue(stack.takeOutboundPackets().isEmpty())
+    }
+
+    @Test
+    fun tcpZeroChecksumIsNotAnOptOut() {
+        val stack = newStack()
+        val c = established(stack)
+        val pkt = tcpPacket(50000, 8000, 1001, 1001, TcpHeader.FLAG_ACK, ByteArray(10))
+        assertTrue(pkt.u16be(36) != 0)
+        pkt.putU16be(36, 0)
+        stack.onIpv4Packet(pkt, 0, pkt.size, 20)
+        assertTrue(c.takeInbound().isEmpty())
+        assertTrue(stack.takeOutboundPackets().isEmpty())
+    }
+
     /** 把栈推进到有一条已建立的连接，返回它。 */
     private fun established(stack: UserSpaceStack, serverPort: Int = 8000, clientPort: Int = 50000): TcpConnection {
         stack.listenTcp(serverPort)

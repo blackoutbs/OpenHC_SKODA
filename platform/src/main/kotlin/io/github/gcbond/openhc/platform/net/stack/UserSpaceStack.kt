@@ -1,6 +1,7 @@
 package io.github.gcbond.openhc.platform.net.stack
 
 import io.github.gcbond.openhc.platform.net.InternetChecksum
+import io.github.gcbond.openhc.platform.net.HaokeTcp
 import io.github.gcbond.openhc.platform.net.Ipv4
 import io.github.gcbond.openhc.platform.net.putU16be
 import io.github.gcbond.openhc.platform.net.tcp.TcpConnection
@@ -461,7 +462,7 @@ class UserSpaceStack(
      *
      * TCP 的校验和覆盖**伪首部**（源/目的地址、协议号、长度），所以不能用普通校验和函数。
      * [InternetChecksum.transport] 算的是"校验和字段为 0 时应该填的值"；
-     * 把字段清零重算一遍，结果应正好等于收到的值。
+     * 重算后按 RFC 1071 比较，兼容一补数零的两种编码。
      */
     private fun tcpChecksumValid(packet: ByteArray, ipOffset: Int, segmentOffset: Int, segmentLength: Int): Boolean {
         val checksumAt = segmentOffset + 16
@@ -470,7 +471,7 @@ class UserSpaceStack(
         packet.putU16be(checksumAt, 0)
         val computed = InternetChecksum.transport(packet, ipOffset)
         packet.putU16be(checksumAt, received)
-        return received == computed
+        return HaokeTcp.validTcpSum(received, computed)
     }
 
     /** 校验 UDP 校验和（同样带伪首部）。校验和为 0 表示发送方没算，按 RFC 768 视为不校验。 */

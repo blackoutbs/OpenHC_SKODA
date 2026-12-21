@@ -8,6 +8,22 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class HaokeStabilityTest {
+    @Test public void repeatAckOnlyForPersistentGapWithBoundedBackoff() {
+        HaokeFlow.Stats s = new HaokeFlow.Stats(0);
+        assertFalse(s.remind(10000,0,true));
+        assertFalse(s.remind(11000,4380,true));
+        for (long due : new long[]{11250,11750,12750,14750,18750}) {
+            assertFalse(s.remind(due - 1,4380,true));
+            assertTrue(s.remind(due,4380,true));
+        }
+        assertFalse(s.remind(93000,4380,true));
+        s.data(93001,5840);
+        assertFalse(s.remind(93002,4380,true));
+        assertTrue(s.remind(93252,4380,true));
+        assertFalse(s.remind(94000,4380,false));
+        assertFalse(s.remind(95000,4380,true));
+        assertFalse(s.remind(95250,0,true));
+    }
     @Test public void longestUsbGapIncludesWindowBoundaryButExcludesStartup() {
         HaokeStability.Link link = new HaokeStability.Link();
         link.block(50000);

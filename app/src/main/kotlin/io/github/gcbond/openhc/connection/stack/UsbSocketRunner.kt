@@ -442,7 +442,9 @@ class UsbSocketRunner(
         drainStack(nowMillis)
         if (session is ReceiverSession && !session.isEnded) {
             HaokePlayback.videoRecoveryOwner(session.videoFrames)?.let {
-                execute(session.resumeVideoAfterCall(it))
+                val recovery = session.resumeVideoAfterCall(it)
+                if (recovery.isNotEmpty()) HaokeFlow.probeVideo()
+                execute(recovery)
             }
         }
     }
@@ -688,6 +690,7 @@ class UsbSocketRunner(
             execute(session.onIoError(action.id, "连接 ${action.host}:${action.port} 失败：连接数已满", now()))
             return
         }
+        HaokeFlow.watchVideo(action, connection)
         synchronized(lock) {
             resources[action.id] = Resource.Tcp(action.id, connection.tuple)
             pendingConnects[action.id] = PendingConnect(action.id, connection.tuple, now())

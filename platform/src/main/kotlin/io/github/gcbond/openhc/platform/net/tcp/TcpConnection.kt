@@ -147,6 +147,16 @@ class TcpConnection(
     /** 接收缓冲里已收到但还没被取走的字节数，用于计算通告窗口。 */
     fun bufferedForWindow(): Int = receiveBuffer.bufferedBytes()
 
+    /** Re-advertise the first missing sequence only. Do not advance across a gap. */
+    fun repeatGapAck() {
+        if (state == TcpState.ESTABLISHED && bufferedForWindow() > 0 && availableToRead() == 0) emitAck()
+    }
+
+    /** One TCP keepalive for the already open video connection. It consumes no sequence space. */
+    fun sendVideoProbe() {
+        out.add(OutgoingSegment(sendBuffer.nxt - 1, receiveBuffer.rcvNxt, FLAG_ACK, EMPTY, 0))
+    }
+
     /** 对端是否已发来 FIN。 */
     val peerFinReceived: Boolean get() = state == TcpState.CLOSE_WAIT || state == TcpState.LAST_ACK ||
         state == TcpState.TIME_WAIT || (state == TcpState.FIN_WAIT_1 && peerFinArrived) ||
