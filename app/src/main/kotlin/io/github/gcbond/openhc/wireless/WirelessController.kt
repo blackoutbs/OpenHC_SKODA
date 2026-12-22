@@ -270,6 +270,7 @@ class WirelessController(
 
     /** 「停止」：按顺序收尾。之后这次蓝牙连接里不再自动拨（手机蓝牙重新连上车机时再拨）。 */
     fun stop() = post {
+        io.github.gcbond.openhc.connection.HaokeRadio.pauseAutoRadio()
         val current = attempt
         apply(WirelessSignal.StopRequested)
         if (current == null) {
@@ -497,7 +498,8 @@ class WirelessController(
         }
         // 二维码、握手、认证里的车机身份都由它推出，必须是真实地址：读不到就只能让车主填。
         val systemAddress = DeviceInfo.systemBluetoothAddress(app)
-        val bluetooth = BluetoothAddressPolicy.chooseForWireless(systemAddress, settings.manualBluetoothAddress)
+        val bluetooth = BluetoothAddressPolicy.chooseForWireless(systemAddress,
+            io.github.gcbond.openhc.connection.HaokeRadio.radioAddress(settings.manualBluetoothAddress))
         val address = bluetooth.address
             ?: return blocked(kind, WirelessNotice.BluetoothAddressMissing, AutoHold.BLUETOOTH_ADDRESS_MISSING)
         // 手填的优先（车主照着「关于本机」填的一定是真的），系统读到的只在没填时兜底。两者不一致时记一笔：
@@ -512,7 +514,7 @@ class WirelessController(
         val adapter = BluetoothStatus.adapter(app)
             ?: return blocked(kind, WirelessNotice.BluetoothUnsupported, AutoHold.BLUETOOTH_OFF)
         if (BluetoothStatus.state(adapter) != BluetoothStatus.State.ON &&
-            !io.github.gcbond.openhc.platform.bluetooth.HaokeBluetooth.permit(kind)) {
+            !io.github.gcbond.openhc.ui.HaokeHome.allowRadio(kind)) {
             return blocked(kind, WirelessNotice.BluetoothOff, AutoHold.BLUETOOTH_OFF)
         }
         val wifi = WifiStatus.read(app)
@@ -1503,7 +1505,7 @@ class WirelessController(
         val current = attempt
         // 车机主动回连要等车机连上手机的蓝牙控制通道才开：手机不在旁边时不顶掉车机自己的 WiFi。
         // 用车机自带热点的连接不开本地热点：开本地热点会把车主开的热点挤掉。
-        val wanted = current != null && current.carHotspot == null &&
+        val wanted = current != null && !current.directGroup && current.carHotspot == null &&
             (current.kind != Kind.RECONNECT || current.phoneSeen) &&
             !wirelessPrefs.wiredOnly && !wiredActive()
         if (wanted == hotspotStandby) return

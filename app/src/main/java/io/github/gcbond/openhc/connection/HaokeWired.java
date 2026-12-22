@@ -43,7 +43,7 @@ public final class HaokeWired {
                         info != null && info.getSupplicantState() == SupplicantState.COMPLETED ? "已关联" : "未关联";
             }
         } catch (RuntimeException ignored) {}
-        DiagLog.INSTANCE.i("OpenHC-Stability", "有线启动，保活自动协商，Wi-Fi=" + wifi);
+        DiagLog.INSTANCE.i("OpenHC-Stability", "AC822X 有线适配已启用，保活自动协商，Wi-Fi=" + wifi);
     }
 
     public static void setPreferCalls(Context context, boolean enabled) {
@@ -115,7 +115,10 @@ public final class HaokeWired {
         String network = HaokeUsb.networkFor(wired);
         if (network == null) return;
         boolean hicarCall = HaokePlayback.takeRecentCall(audio);
-        boolean stockCall = HaokeBluetooth.calling() == 1;
+        int callState = HaokeBluetooth.calling();
+        // 没有可用的原厂通话查询时，不进入无法自行结束的等待界面。
+        if (callState == HaokeBluetooth.UNKNOWN) return;
+        boolean stockCall = callState == 1;
         if (!hicarCall && !stockCall) return;
         int port = new AppSettings(app).getPendingControlPort();
         long now = SystemClock.elapsedRealtime();

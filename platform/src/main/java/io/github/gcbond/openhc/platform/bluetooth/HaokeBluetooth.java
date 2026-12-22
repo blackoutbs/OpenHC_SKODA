@@ -2,43 +2,28 @@ package io.github.gcbond.openhc.platform.bluetooth;
 
 import android.os.Build;
 import android.os.IBinder;
-import android.os.Parcel;
+import dalvik.system.PathClassLoader;
 import android.bluetooth.BluetoothServerSocket;
 
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.Closeable;
 import java.util.WeakHashMap;
 import java.lang.reflect.Field;
-import java.math.BigInteger;
-import java.security.MessageDigest;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 
 /** AC822X 专用。只查询开关、连接与通话标志，不接管 IVT 串口。 */
 public final class HaokeBluetooth {
     private HaokeBluetooth() {}
 
-    // 这版 IHKService 的无参数 getter。其他固件的事务编号可能有不同含义。
-    private static final int GET_BT_ENABLE = 84;
-    private static final int IS_BT_CONNECTED = 91;
-    private static final int IS_BT_CALLING = 92;
     private static final String DESCRIPTOR = "com.haokegroup.android.hkserver.aidl.IHKService";
-    private static final String KNOWN_SHA256 =
-            "d66ee46b7f2ea44d415e053c91fad83007d9a9f8bdab12cb63dfb11eb89f3ab7";
-
-    private static volatile Boolean verified;
+    private static Class<?> vendorApi;
     public static final int UNKNOWN = -1, OFF = 0, ON = 1, CONNECTED = 2;
     public static final String MANUAL_DIAL = "AC822X 手动连接";
 
+    /** 基础适配只看平台。USB、按键、音视频均不依赖原厂蓝牙服务。 */
     public static boolean supported() {
-        if (!matchesDevice(Build.MANUFACTURER, Build.MODEL, Build.VERSION.SDK_INT)) return false;
-        Boolean cached = verified;
-        if (cached != null) return cached;
-        try {
-            verified = KNOWN_SHA256.equals(interfaceHash());
-            return verified;
-        } catch (Exception e) {
-            return false;
-        }
+        return matchesDevice(Build.MANUFACTURER, Build.MODEL, Build.VERSION.SDK_INT);
     }
 
     // The normal window reserves 53 px. FLAG_FULLSCREEN gives projection all 600 px.
@@ -50,43 +35,82 @@ public final class HaokeBluetooth {
         return connected == 1 ? CONNECTED : connected == 0 ? ON : UNKNOWN;
     }
 
-    private static IBinder service() throws Exception {
+    // 只缓存接口类，服务重启后重新获取 Binder。只读取系统类路径或固定的原厂框架。
+    private static synchronized Class<?> interfaceType() {
+        if (vendorApi == null) {
+            try {
+                ClassLoader system = ClassLoader.getSystemClassLoader();
+                try {
+                    vendorApi = Class.forName(DESCRIPTOR, false, system);
+                } catch (ClassNotFoundException absent) {
+                    ClassLoader vendor = new PathClassLoader("/vendor/framework/hkmanager.jar", system);
+                    vendorApi = Class.forName(DESCRIPTOR, false, vendor);
+                }
+            } catch (Exception unavailable) {
+                vendorApi = Void.TYPE;
+            } catch (LinkageError incompatible) {
+                vendorApi = Void.TYPE;
+            }
+        }
+        return vendorApi;
+    }
+
+    // 让当前固件的 AIDL 代理选择事务编号，不向未知版本发送固定编号的请求。
+    private static Object service(Class<?> api) throws Exception {
+        if (!api.isInterface() || !android.os.IInterface.class.isAssignableFrom(api)) return null;
         IBinder binder = (IBinder) Class.forName("android.os.ServiceManager")
                 .getMethod("checkService", String.class).invoke(null, "haoke.service");
-        return binder != null && DESCRIPTOR.equals(binder.getInterfaceDescriptor()) ? binder : null;
+        if (binder == null || !DESCRIPTOR.equals(binder.getInterfaceDescriptor())) return null;
+        Class<?> stub = Class.forName(DESCRIPTOR + "$Stub", false, api.getClassLoader());
+        Method factory = stub.getMethod("asInterface", IBinder.class);
+        if (!Modifier.isStatic(factory.getModifiers()) || factory.getReturnType() != api) return null;
+        return api.cast(factory.invoke(null, binder));
     }
 
-    /** IHKService.isBtCalling()，只在连接工作线程读取，不获取通话详情。 */
-    public static int calling() {
+    static int readFlag(Class<?> api, Object proxy, String name) throws Exception {
+        if (proxy == null || !api.isInterface() || !api.isInstance(proxy)) return UNKNOWN;
+        boolean enabled = "getBtEnable".equals(name);
+        if (!enabled && !"isBtConnected".equals(name) && !"isBtCalling".equals(name)) return UNKNOWN;
+        Method getter;
+        try {
+            getter = api.getMethod(name);
+        } catch (NoSuchMethodException absent) {
+            return UNKNOWN;
+        }
+        if (Modifier.isStatic(getter.getModifiers()) ||
+                getter.getReturnType() != (enabled ? Integer.TYPE : Boolean.TYPE)) return UNKNOWN;
+        Object value = getter.invoke(proxy);
+        if (!enabled) return Boolean.TRUE.equals(value) ? 1 : 0;
+        int flag = (Integer) value;
+        return flag == 0 || flag == 1 ? flag : UNKNOWN;
+    }
+
+    /** 状态查询仅在工作线程进行。未知状态不代表蓝牙关闭或通话结束。 */
+    private static int queryStatus(boolean call) {
         if (!supported()) return UNKNOWN;
         try {
-            IBinder binder = service();
-            int flag = binder == null ? UNKNOWN : readFlag(binder, IS_BT_CALLING);
-            return flag == 0 || flag == 1 ? flag : UNKNOWN;
+            Class<?> api = interfaceType();
+            Object proxy = service(api);
+            if (call) return readFlag(api, proxy, "isBtCalling");
+            int enabled = readFlag(api, proxy, "getBtEnable");
+            return classify(enabled, enabled == 1 ? readFlag(api, proxy, "isBtConnected") : UNKNOWN);
         } catch (Exception unavailable) {
+            return UNKNOWN;
+        } catch (LinkageError incompatible) {
             return UNKNOWN;
         }
     }
 
-    /** 调用者必须使用后台线程。 */
-    public static int readState() {
-        if (!supported()) return UNKNOWN;
-        try {
-            IBinder service = service();
-            if (service == null) return UNKNOWN;
-            int enabled = readFlag(service, GET_BT_ENABLE);
-            return classify(enabled, enabled == 1 ? readFlag(service, IS_BT_CONNECTED) : -1);
-        } catch (Exception unavailable) {
-            return UNKNOWN;
-        }
-    }
+    public static int calling() { return queryStatus(true); }
+
+    public static int readState() { return queryStatus(false); }
 
     public static String status(int state) {
         switch (state) {
             case CONNECTED: return "原厂蓝牙已连接设备";
             case ON: return "原厂蓝牙已开启，未连接设备";
             case OFF: return "原厂蓝牙已关闭";
-            default: return "暂时读不到原厂蓝牙状态";
+            default: return "原厂蓝牙状态未知，可使用 USB 有线";
         }
     }
 
@@ -159,32 +183,5 @@ public final class HaokeBluetooth {
 
     static boolean matchesDevice(String manufacturer, String model, int sdk) {
         return sdk == 17 && "haoke".equalsIgnoreCase(manufacturer) && "AC822X".equalsIgnoreCase(model);
-    }
-
-    private static String interfaceHash() throws Exception {
-        MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        FileInputStream input = new FileInputStream("/vendor/framework/hkmanager.jar");
-        try {
-            byte[] buffer = new byte[8192];
-            int count;
-            while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
-        } finally {
-            input.close();
-        }
-        return new BigInteger(1, digest.digest()).toString(16);
-    }
-
-    private static int readFlag(IBinder service, int code) throws Exception {
-        Parcel request = Parcel.obtain();
-        Parcel response = Parcel.obtain();
-        try {
-            request.writeInterfaceToken(DESCRIPTOR);
-            if (!service.transact(code, request, response, 0)) return -1;
-            response.readException();
-            return response.dataAvail() == 4 ? response.readInt() : -1;
-        } finally {
-            response.recycle();
-            request.recycle();
-        }
     }
 }

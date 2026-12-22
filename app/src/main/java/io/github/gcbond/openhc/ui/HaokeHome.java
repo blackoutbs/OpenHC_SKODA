@@ -19,6 +19,7 @@ import java.util.concurrent.Executors;
 import io.github.gcbond.openhc.OpenHcApp;
 import io.github.gcbond.openhc.connection.ConnectionUiState;
 import io.github.gcbond.openhc.connection.HaokeWired;
+import io.github.gcbond.openhc.connection.HaokeRadio;
 import io.github.gcbond.openhc.connection.UsbAutoConnect;
 import io.github.gcbond.openhc.connection.Notice;
 import io.github.gcbond.openhc.connection.Phase;
@@ -40,6 +41,9 @@ public final class HaokeHome {
     }
 
     public static AutoHold dial(AutoHold hold, String reason) {
+        if (HaokeRadio.isAutoDial(reason) &&
+                (hold == AutoHold.BLUETOOTH_OFF || hold == AutoHold.BLUETOOTH_ADDRESS_MISSING))
+            return AutoHold.READY;
         if (hold == AutoHold.BLUETOOTH_OFF && HaokeBluetooth.MANUAL_DIAL.equals(reason)
                 && HaokeBluetooth.supported()) return AutoHold.READY;
         return hold;
@@ -50,6 +54,9 @@ public final class HaokeHome {
     }
     public static String listenError(Context c, int id) {
         return HaokeBluetooth.supported() ? "HiCar 无线监听失败。可尝试指定手机，或用 USB 有线连接。" : c.getString(id);
+    }
+    public static boolean allowRadio(Enum<?> kind) {
+        return (("MANUAL".equals(kind.name()) || "RECONNECT".equals(kind.name())) && HaokeRadio.radioReady()) || HaokeBluetooth.permit(kind);
     }
     public static String pairingError(Context c, int id) {
         return HaokeBluetooth.supported() ? "系统蓝牙配对接口不可用。原厂配对请在车机蓝牙页面操作。" : c.getString(id);
@@ -83,7 +90,17 @@ public final class HaokeHome {
         row.setGravity(Gravity.CENTER);
         button(row, "USB 有线", true, usb.getOnStart());
         if (!wiredOnly) {
-            button(row, "无线扫码", false, radio.getOnStart());
+            final Function0<Unit> qr = radio.getOnStart();
+            if (HaokeRadio.available(c)) {
+                button(row, "外接蓝牙扫码", false, new Function0<Unit>() {
+                    @Override public Unit invoke() {
+                        HaokeRadio.begin(c, qr);
+                        return Unit.INSTANCE;
+                    }
+                });
+            } else {
+                button(row, "无线扫码", false, qr);
+            }
             button(row, "指定手机", false, new Function0<Unit>() {
                 @Override public Unit invoke() {
                     choosePhone(c, last);

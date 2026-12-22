@@ -770,6 +770,7 @@ class MainActivity : Activity() {
         super.onResume()
         HaokePlayback.resumed(this)
         io.github.gcbond.openhc.connection.HaokeWheel.attachWheel(this)
+        io.github.gcbond.openhc.connection.HaokeRadio.foregroundRadio(this)
         // 从桌面回来：中转端仍在持续推流，直接重新进投屏页重连 relay 拿画面，不重启中转端连接。
         if (relayPaused) {
             relayPaused = false
@@ -799,6 +800,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         io.github.gcbond.openhc.connection.HaokeWheel.detachWheel(this)
+        io.github.gcbond.openhc.connection.HaokeRadio.backgroundRadio(this)
         HaokePlayback.paused(this)
         io.github.gcbond.openhc.connection.CarHome.detach(this)
         super.onPause()
@@ -894,6 +896,7 @@ class MainActivity : Activity() {
     }
 
     private fun handleUsbAttach(intent: Intent?) {
+        if (io.github.gcbond.openhc.connection.HaokeRadio.radioAttached(this, intent)) return
         if (intent?.action != UsbManager.ACTION_USB_DEVICE_ATTACHED) return
         // 任务最初是插线拉起的话，从「最近任务」重开时系统会把那次的 Intent 再给一遍，那不是插线。
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return

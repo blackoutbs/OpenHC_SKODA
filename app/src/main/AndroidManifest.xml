@@ -149,6 +149,18 @@
                 android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
                 android:resource="@xml/usb_device_filter" />
         </activity-alias>
+        <!-- Independent USB permission/default handler for the optional CSR helper. -->
+        <activity-alias
+            android:name=".CsrAttachAlias"
+            android:enabled="true"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/csr_attach" />
+        </activity-alias>
 
         <!-- 开机自动打开（设置里的开关启停它，默认停用）：开机广播只有系统能发。 -->
         <receiver

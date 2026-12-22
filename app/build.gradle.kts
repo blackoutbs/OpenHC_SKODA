@@ -104,7 +104,7 @@ android {
         // 330 对应 0.3.8 的公开安装包，331 合入 0.3.9 的中转模式。
         // 332 是从 0.3.8 增量构建的海科 7 测试包。含中转模式的源码沿用 0.3.9。
         // 334 是基于 324 的有线稳定性测试包，335 对应含中转模式的源码。
-        versionCode = 348
+        versionCode = 357
         versionName = "0.3.9-android4-skoda-ac822x"
         // 方法数超过 64K，安卓 4.x 要用 MultiDex 分包（5.0 起系统自带）。
         multiDexEnabled = true

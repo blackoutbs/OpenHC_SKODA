@@ -107,10 +107,50 @@ public final class HaokeWheel extends BroadcastReceiver {
         return key == priorKey && elapsed >= 0 && elapsed < 420;
     }
     private int lastKey;
+    private final SeekProgress seek = new SeekProgress();
+    // Some MCU broadcasts contain the FM steps and seek end without a start.
+    // Recover only an ascending search, never individual tuner updates.
+    static final class SeekProgress {
+        private int steps, frequency;
+        private long lastStep, explicit = -5000;
+        boolean missingNext(byte[] data,int size,int frame,long now){
+            if(frame==NEXT || frame==PREV){explicit=now;steps=0;return false;}
+            if(data==null || data.length!=size || (size!=10 && size!=11) ||
+                    data[0]!=-1 || data[1]!=102 || data[2]!=size-4 || data[3]!=1 || data[4]!=0)return false;
+            int sum=0;
+            for(int i=2;i<size;i++)sum+=data[i];
+            if((sum&255)!=0)return false;
+            if(size==10 && data[5]==6 && data[6]==0 && data[7]==0 && data[8]==0){
+                boolean next=steps>=4 && now-lastStep<=300 && now-explicit>3000;
+                steps=0;
+                if(next)explicit=now;
+                return next;
+            }
+            // The tuner can report a preset number while passing a saved station.
+            if(size==11 && data[5]==4 && data[6]==1 && (data[7]&255)<=6){
+                int value=(data[8]&255)*100+(data[9]&255);
+                if(value<8750 || value>10800 || (data[9]&255)>99){steps=0;return false;}
+                long gap=now-lastStep;
+                int diff=value-frequency;
+                steps=gap>=35 && gap<=240 && diff>=50 && diff<=250 ? steps+1:1;
+                frequency=value;lastStep=now;
+            }
+            return false;
+        }
+    }
     @Override public void onReceive(Context c, Intent intent) {
         if (active != this || !ACTION.equals(intent.getAction())) return;
         int frame;
-        try { frame = decode(intent.getByteArrayExtra("Data"),intent.getIntExtra("DataLen",0)); }
+        try {
+            byte[] data=intent.getByteArrayExtra("Data");
+            int size=intent.getIntExtra("DataLen",0);
+            frame=decode(data,size);
+            if(seek.missingNext(data,size,frame,SystemClock.uptimeMillis()) && dialog==null &&
+                    previous==PREV && next==NEXT && HaokePlayback.wheelBlock(host)==null){
+                frame=NEXT;
+                DiagLog.INSTANCE.i(TAG,"连续升频后收到搜台结束，补一次下一首");
+            }
+        }
         catch (RuntimeException malformed) { return; }
         if (frame == 0) return;
         int code = frame & 255;

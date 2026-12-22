@@ -247,6 +247,10 @@ class WifiDirectGroupOwner(
      * 直接按没建成报：换信道也是同一个接口。系统拒绝某个信道则换下一个。
      */
     private fun attemptPinned(m: WifiP2pManager, ch: WifiP2pManager.Channel, frequency: Int?) {
+        if (io.github.gcbond.openhc.platform.usb.HaokeUsb.automaticChannel()) {
+            log("AC822X 由系统选择直连信道，建组后读取网卡频率")
+            return createLegacy(m, ch)
+        }
         val number = frequency?.let(WifiChannels::channelOf)
         if (number == null) {
             log("${label(frequency)} 换不成信道号，跳过")
@@ -334,7 +338,9 @@ class WifiDirectGroupOwner(
             if (stopped || stage != Stage.WAITING_GROUP) return@groupInfo
             val iface = group?.`interface`?.takeIf { it.isNotEmpty() }
             val ip = iface?.let(::ipv4Of)
-            val frequency = if (legacy) requested ?: 0 else group?.let(::groupFrequency) ?: 0
+            val frequency = if (legacy) {
+                io.github.gcbond.openhc.platform.usb.HaokeUsb.directFrequency(iface, requested ?: 0, ip)
+            } else group?.let(::groupFrequency) ?: 0
             if (group != null && group.isGroupOwner && iface != null && ip != null && frequency > 0) {
                 return@groupInfo ready(group, iface, ip, frequency)
             }

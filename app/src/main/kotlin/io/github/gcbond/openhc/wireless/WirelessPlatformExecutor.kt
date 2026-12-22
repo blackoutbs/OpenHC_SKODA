@@ -141,6 +141,7 @@ internal class WirelessPlatformExecutor(
 
     /** 关掉还开着的全部监听、连接和热点（会话没能按顺序收尾时兜底）。之后再来的动作一律不执行。 */
     fun closeAll() {
+        io.github.gcbond.openhc.connection.HaokeRadio.stopRadio()
         val endpoints: List<RfcommEndpoint>
         val handles: List<LocalHotspotHandle>
         synchronized(lock) {
@@ -194,7 +195,7 @@ internal class WirelessPlatformExecutor(
             }
         }
         val name = if (action.channel == WirelessChannel.BLUETOOTH_CONTROL) CONTROL_SERVICE_NAME else AUTH_SERVICE_NAME
-        val endpoint = openRfcomm(name, action.uuid, events)
+        val endpoint = io.github.gcbond.openhc.connection.HaokeRadio.openRadio(openRfcomm, name, action.uuid, events)
         synchronized(lock) {
             if (!closed) {
                 listeners[action.id] = endpoint
@@ -238,7 +239,8 @@ internal class WirelessPlatformExecutor(
 
             override fun onNote(message: String) = ifConnected(action.id) { log("$label：$message") }
         }
-        val endpoint = dialRfcomm(action.address, action.uuid, action.rfcommChannel, action.secure, events)
+        val endpoint = io.github.gcbond.openhc.connection.HaokeRadio.dialRadio(
+            dialRfcomm, action.address, action.uuid, action.rfcommChannel, action.secure, events)
         synchronized(lock) {
             if (!closed) connections[action.id] = endpoint
         }

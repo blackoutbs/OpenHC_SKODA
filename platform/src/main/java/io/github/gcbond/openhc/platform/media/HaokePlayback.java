@@ -407,7 +407,7 @@ public final class HaokePlayback {
             }
             return null;
         }
-        if (CallVolumeGate.INSTANCE.active() || HaokeBluetooth.calling() == 1) {
+        if (CallVolumeGate.INSTANCE.active() || HaokeBluetooth.calling() != 0) {
             watch.focusedAt = -1;
             return null;
         }

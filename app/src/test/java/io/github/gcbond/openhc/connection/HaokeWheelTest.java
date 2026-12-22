@@ -4,6 +4,28 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class HaokeWheelTest {
+    @Test public void recentWirelessPhoneOnly(){
+        String peer="12:34:56:78:9A:BC";
+        assertEquals(peer,HaokeRadio.remembered("11:22:33:44:55:66,"+peer,false,null,true));
+        assertNull(HaokeRadio.remembered(peer,true,"CLIENT",true));
+        assertNull(HaokeRadio.remembered(peer,false,"OFF",true));
+        assertNull(HaokeRadio.remembered(peer,false,null,false));
+        assertNull(HaokeRadio.remembered("malformed",false,"AUTO",true));
+    }
+    @Test public void seekCompletionOnlyRepairsAMissingNext(){
+        byte[] end={-1,102,6,1,0,6,0,0,0,-13};
+        for(int key:new int[]{0,0x10002,0x10004}){
+            HaokeWheel.SeekProgress seek=new HaokeWheel.SeekProgress();
+            assertFalse(seek.missingNext(null,0,key,100));
+            for(int i=0;i<5;i++){
+                byte[] update={-1,102,7,1,0,4,1,(byte)(i==2?3:0),(byte)(88+2*i),0,0};
+                for(int k=2;k<10;k++)update[10]-=update[k];
+                assertFalse(seek.missingNext(update,11,0,120+i*100));
+            }
+            assertEquals(key==0,seek.missingNext(end,10,0,610));
+            assertFalse(seek.missingNext(end,10,0,680));
+        }
+    }
     @Test public void duplicateFilterDoesNotSwallowAChangeOfDirection() {
         assertEquals(true, HaokeWheel.duplicate(87,87,419));
         assertEquals(false, HaokeWheel.duplicate(87,87,420));

@@ -585,7 +585,12 @@ class SocketRunner(
 
         fun describe(e: Throwable): String = e.javaClass.simpleName + (e.message?.let { "：$it" } ?: "")
 
-        fun closeQuietly(closeable: Closeable) {
+        // On API 17 Socket and ServerSocket don't implement Closeable.
+        fun closeQuietly(closeable: java.net.Socket) {
+            try { closeable.close() } catch (_: IOException) {}
+        }
+
+        fun closeQuietly(closeable: java.net.ServerSocket) {
             try {
                 closeable.close()
             } catch (e: IOException) {

@@ -35,11 +35,51 @@ public class HaokeBluetoothTest {
         assertFalse(HaokeBluetooth.validChannel(31));
     }
 
-    @Test public void targetsOnlyVerifiedDevice() {
+    @Test public void platformMatchDoesNotRequireVendorFramework() {
         assertTrue(HaokeBluetooth.matchesDevice("haoke", "AC822X", 17));
+        assertTrue(HaokeBluetooth.matchesDevice("Haoke", "ac822x", 17));
+        assertFalse(HaokeBluetooth.matchesDevice(null, "AC822X", 17));
         assertFalse(HaokeBluetooth.matchesDevice("unknown", "AC822X", 17));
         assertFalse(HaokeBluetooth.matchesDevice("haoke", "AC8257", 17));
         assertFalse(HaokeBluetooth.matchesDevice("haoke", "AC822X", 18));
+    }
+
+    public interface StockApi {
+        boolean isBtCalling();
+        int getBtEnable();
+        boolean isBtConnected();
+    }
+
+    @Test public void readsOnlyNamedFlagsRegardlessOfMethodOrder() throws Exception {
+        StockApi stock = new StockApi() {
+            public boolean isBtCalling() { return false; }
+            public int getBtEnable() { return 1; }
+            public boolean isBtConnected() { return true; }
+        };
+        assertEquals(1, HaokeBluetooth.readFlag(StockApi.class, stock, "getBtEnable"));
+        assertEquals(1, HaokeBluetooth.readFlag(StockApi.class, stock, "isBtConnected"));
+        assertEquals(0, HaokeBluetooth.readFlag(StockApi.class, stock, "isBtCalling"));
+        assertEquals(HaokeBluetooth.UNKNOWN, HaokeBluetooth.readFlag(StockApi.class, null, "isBtCalling"));
+    }
+
+    public interface OtherApi {
+        int getBtEnable();
+        int isBtCalling();
+        boolean isBtConnected(int device);
+        boolean otherOperation();
+    }
+
+    @Test public void incompatibleCallsAreNeverInvokedOrReportedAsIdle() throws Exception {
+        OtherApi other = new OtherApi() {
+            public int getBtEnable() { return 2; }
+            public int isBtCalling() { throw new AssertionError(); }
+            public boolean isBtConnected(int device) { throw new AssertionError(); }
+            public boolean otherOperation() { throw new AssertionError(); }
+        };
+        for (String name : new String[]{"getBtEnable", "isBtCalling", "isBtConnected", "otherOperation"}) {
+            assertEquals(HaokeBluetooth.UNKNOWN, HaokeBluetooth.readFlag(OtherApi.class, other, name));
+        }
+        assertTrue(HaokeBluetooth.status(HaokeBluetooth.UNKNOWN).contains("USB"));
     }
 
     @Test public void connectionAndRadioPowerAreDistinct() {

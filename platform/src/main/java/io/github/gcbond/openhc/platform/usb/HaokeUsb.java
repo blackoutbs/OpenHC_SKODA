@@ -5,6 +5,9 @@ import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
 import android.content.Context;
 import java.lang.ref.WeakReference;
+import java.net.NetworkInterface;
+import java.net.SocketException;
+import io.github.gcbond.openhc.platform.compat.DiagLog;
 import android.hardware.usb.UsbInterface;
 import android.util.Log;
 import io.github.gcbond.openhc.platform.bluetooth.HaokeBluetooth;
@@ -45,6 +48,46 @@ public final class HaokeUsb {
         } catch (RuntimeException unavailable) { return false; }
     }
     private static native int setAlternate(int fd, int number, int alternate);
+    private static native int currentMhz(int index);
+
+    public static boolean automaticChannel() {
+        return HaokeBluetooth.supported();
+    }
+
+    private static String lastGroupState;
+    public static int directFrequency(String iface, int requested, String ip) {
+        if (!automaticChannel()) return requested;
+        int mhz = 0;
+        boolean inferred = false;
+        boolean valid = "wlan0".equals(iface) || "p2p0".equals(iface) ||
+                (iface != null && iface.length() <= 15 && iface.matches("p2p-(p2p0|wlan0)-[0-9]+"));
+        try {
+            if (valid && ip != null) {
+                System.loadLibrary("haokeusb");
+                NetworkInterface group = NetworkInterface.getByName(iface);
+                if (group != null) {
+                    mhz = currentMhz(group.getIndex());
+                    // MT7601 uses a single channel when STA and GO run together.
+                    if (mhz == 0 && !"wlan0".equals(iface)) {
+                        NetworkInterface sta = NetworkInterface.getByName("wlan0");
+                        if (sta != null && sta.getInetAddresses().hasMoreElements()) {
+                            mhz = currentMhz(sta.getIndex());
+                            inferred = mhz > 0;
+                        }
+                    }
+                }
+            }
+        } catch (SocketException unavailable) {
+            mhz = 0;
+        } catch (LinkageError unavailable) {
+            mhz = 0;
+        }
+        String state = "group=" + (valid ? iface : (iface == null ? "waiting" : "other"))
+                + " ipv4=" + (ip != null) + " MHz=" + mhz + " viaSTA=" + inferred;
+        if (!state.equals(lastGroupState)) DiagLog.INSTANCE.i("OpenHC-Direct", state);
+        lastGroupState = state;
+        return mhz;
+    }
 
     public static int selectNcm(UsbDeviceConnection connection, UsbInterface iface, int alt) {
         if (HaokeBluetooth.supported() && iface.getInterfaceClass() == 10) {
